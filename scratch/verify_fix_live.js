@@ -25,7 +25,7 @@ function probe(port) {
     const req = http.get({ host: '127.0.0.1', port, path: '/json/list', timeout: 800 }, res => {
       let data = '';
       res.on('data', c => data += c);
-      res.on('end', () => resolve(JSON.parse(data)));
+      res.on('end', () => { try { resolve(JSON.parse(data)); } catch(_) { resolve(null); } });
     });
     req.on('error', () => resolve(null));
     req.on('timeout', () => { req.destroy(); resolve(null); });
@@ -73,19 +73,43 @@ function probe(port) {
   const SCAN = `(() => {
     const out = [];
     const seen = new Set();
-    const BLOCKED_TAGS = new Set(['SCRIPT','STYLE','CODE','PRE','INPUT','TEXTAREA','SVG','CANVAS','KBD','SAMP','VAR','TEMPLATE','MATH']);
-    const blockedRe = /monaco|editor|view-line|terminal|xterm|thought|thinking|reasoning|chat-message|message-content|markdown|prose|artifact|snippet|tool-call|notranslate|token|diff-/i;
-    function walk(el, inherited) {
-      const b = inherited || BLOCKED_TAGS.has(el.tagName) || blockedRe.test(typeof el.className === 'string' ? el.className : '') || (el.getAttribute && el.getAttribute('translate') === 'no');
-      // Shadow DOM 一律不采集：引擎不翻译影子树，其内容不构成漏译
+    const HARD_TAGS = new Set(['SCRIPT','STYLE','CODE','PRE','KBD','SAMP','VAR','SVG','CANVAS','SYMBOL','PATH','MATH','TEMPLATE','AUDIO','VIDEO','SOURCE','TRACK','IFRAME','OBJECT','EMBED','NOSCRIPT']);
+    const HARD_SEL = '[data-markdown-root],[data-testid="markdown-code-block-preview"],[data-testid="automation-instructions-markdown"],.cursor-edit,[data-testid="browser-subagent-thinking"],[data-testid="side-question-followup-thinking"],.prose,.markdown-body,[data-thought],[data-thinking],.lines-content,.view-lines,.view-line,.cm-content,.cm-line,.code-block,.line-number,.line-content,[data-line-tokens],.xterm-screen,.xterm-rows,.katex,[translate="no"],.notranslate,[data-testid="user-message-bubble"],[data-testid="user-message-content"],[data-testid="side-question-followup-user"],[data-testid="comment-card-text"],[data-testid="breadcrumb-segment"]';
+    function deriveScope(el, s) {
+      if (!el.matches) return s;
+      if (el.matches('[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"],[data-testid="conversation-item"]')) s |= 1;
+      if (el.matches('[data-testid="project-header"],[data-testid="lifted-context-menu-trigger"],[class*="headerbtn"]')) s |= 2;
+      if (el.matches('[data-hover-card-popup]')) s |= 4;
+      if (el.matches('[data-message-author="user"],[data-turn-role="user"],[class*="user-input-step"],[data-testid*="user-input-step"]')) s |= 8;
+      if (el.matches('[data-testid="tab-file-tree-sidebar"]')) s |= 32;
+      if (el.matches('[class*="artifact-"],[data-testid*="tool-call-content"],[class*="tool-call-details"],[data-testid*="view-file"],[data-testid*="run-command"],[class*="group/terminal-card"]')) s |= 64;
+      return s;
+    }
+    function isBlocked(el, s) {
+      if (HARD_TAGS.has(el.tagName)) return true;
+      if (!el.matches) return false;
+      if (el.matches(HARD_SEL)) return true;
+      if ((s & 1) && (el.tagName === 'A' || el.matches('[class*="truncate"],[data-testid="inline-edit-input"]') || (el.classList && el.classList.contains('grow') && el.classList.contains('min-w-0')))) return true;
+      if ((s & 2) && el.matches('[class*="truncate"]')) return true;
+      if ((s & 4) && el.matches('[class*="line-clamp-3"]')) return true;
+      if ((s & 8) && (el.tagName === 'P' || el.matches('.whitespace-pre-wrap,[data-quotable="true"]'))) return true;
+      if ((s & 32) && el.matches('[role="tree"]')) return true;
+      if ((s & 64) && el.matches('.font-mono')) return true;
+      return false;
+    }
+    // Shadow DOM 与自外向内熔断区一律不采集，与新版渲染引擎保持对齐
+    function walk(el, scope) {
+      if (isBlocked(el, scope)) return;
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;
+      const childScope = deriveScope(el, scope);
       if (!el.children || !el.children.length) {
         const t = (el.textContent || '').trim();
-        if (t && /[a-zA-Z]{2,}/.test(t) && t.length < 200 && !b && !seen.has(t)) { seen.add(t); out.push(t); }
+        if (t && /[a-zA-Z]{2,}/.test(t) && t.length < 200 && !seen.has(t)) { seen.add(t); out.push(t); }
         return;
       }
-      for (const c of el.children) walk(c, b);
+      for (const c of el.children) walk(c, childScope);
     }
-    walk(document.body || document.documentElement, false);
+    walk(document.body || document.documentElement, 0);
     return out;
   })()`;
 
@@ -104,8 +128,8 @@ function probe(port) {
   console.log('注入新引擎后：非禁区英文文本', after.length, '条，缺键', afterMissing.length, '条');
   afterMissing.slice(0, 30).forEach(t => console.log('  ', JSON.stringify(t)));
 
-  // 验证关键修复项
-  for (const probe of ['View could not be opened', 'Artifact not found', 'Add Comment', 'Labs', 'Developer', 'CitC Settings', 'Regroup Google3 Chats', 'Loading token usage...', 'Main Agent', 'Select branch']) {
+  // 验证关键修复项（含 v44.9.1 新界面的界面标签及自外向内熔断防泄漏校验）
+  for (const probe of ['View could not be opened', 'Artifact not found', 'Interface Layout', 'Software Engineering', 'Knowledge Work', 'Context and Quota Indicator', 'Enter to Send', 'You said', 'Agent working']) {
     const found = after.find(t => t === probe);
     console.log('  检查', JSON.stringify(probe), found ? '→ 仍漏译!' : '→ 已翻译 ✓');
   }

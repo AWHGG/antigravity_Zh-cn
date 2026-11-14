@@ -30,6 +30,14 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         return null;
     }
 
+    // 精确表直查（跳过内部 norm 与 lowerMap）：供渲染层文本节点热路径做字典精确前置命中。
+    // 仅信任大小写敏感的精确键，大小写不敏感回退留在代码特征守卫之后
+    function lookupExact(n) {
+        if (!n) return null;
+        if (map.has(n)) return map.get(n);
+        return null;
+    }
+
     function unitToCn(unit) {
         if (!unit) return '';
         const u = unit.toLowerCase();
@@ -41,6 +49,32 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         if (u === 'mo') return '月';
         if (u === 'yr') return '年';
         return unit;
+    }
+
+    // 紧凑多段时长换算：将 "30s"、"1m 22s"、"2h 5m" 等分段转换为中文
+    function translateCompactDuration(str) {
+        return String(str || '').trim()
+            .replace(/(\d+)\s*(yr|mo|w|d|h|m|s)\b/gi, (_, n, u) => n + ' ' + unitToCn(u))
+            .replace(/\s+/g, ' ');
+    }
+
+    // 常见无扩展名技术文件名白名单：仅供 Reading/Read/Editing/Analyzing 安全放行，避免误翻英文长短语
+    const EXTENSIONLESS_FILE_NAMES = new Set([
+        'version', 'makefile', 'dockerfile', 'gemfile', 'procfile', 'rakefile',
+        'license', 'readme', 'changelog', 'contributors', 'authors', 'cmakelists',
+        'jenkinsfile', 'vagrantfile', 'podfile', 'brewfile', 'fastfile', 'cname', 'hosts'
+    ]);
+
+    function isLikelyFileTarget(target) {
+        if (!target || /\s/.test(target)) return false;
+        if (/[a-zA-Z0-9_\-./\\]+\.[a-zA-Z0-9_]+$/.test(target)) return true;
+        if (/[\\/]/.test(target)) return true;
+        return EXTENSIONLESS_FILE_NAMES.has(target.toLowerCase());
+    }
+
+    function translateActionLabel(action) {
+        const clean = (action || '').trim();
+        return lookup(clean) || translateDynamicText(clean, clean) || clean;
     }
 
     // 时间段换算：把 "2 hours 30 minutes" 之类的英文时长统一换算为中文（供刷新倒计时与额度提示共用）
@@ -69,33 +103,60 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
 
     function translateCountItem(itemStr) {
         if (!itemStr) return '';
-        const m = itemStr.trim().match(/^([\d,.]+)\s+([a-zA-Z\s]+)$/);
-        if (!m) return itemStr;
-        const num = m[1];
-        const unit = m[2].trim().toLowerCase();
-        if (/^files?$/.test(unit)) return num + ' 个文件';
-        if (/^folders?$/.test(unit)) return num + ' 个文件夹';
-        if (/^search(es)?$/.test(unit)) return num + ' 次搜索';
-        if (/^pages?$/.test(unit)) return num + ' 个页面';
-        if (/^urls?$/.test(unit)) return num + ' 个网址';
-        if (/^domains?$/.test(unit)) return num + ' 个域名';
-        if (/^actions?$/.test(unit)) return num + ' 个操作';
-        if (/^tools?$/.test(unit)) return num + ' 个工具';
-        if (/^subagents?$/.test(unit)) return num + ' 个子智能体';
-        if (/^tasks?$/.test(unit)) return num + ' 个任务';
-        if (/^commands?$/.test(unit)) return num + ' 个命令';
-        if (/^plugins?$/.test(unit)) return num + ' 个插件';
-        if (/^skills?$/.test(unit)) return num + ' 个技能';
-        if (/^rules?$/.test(unit)) return num + ' 条规则';
-        if (/^active\s+conversations?$/.test(unit)) return num + ' 个活跃会话';
-        if (/^conversations?$/.test(unit)) return num + ' 个会话';
-        if (/^image\s+attachments?$/.test(unit)) return num + ' 个图片附件';
+        const trimmed = itemStr.trim();
+        const m = trimmed.match(/^([\d,.]+)\s+([a-zA-Z\s]+)$/);
+        if (m) {
+            const num = m[1];
+            const unit = m[2].trim().toLowerCase();
+            if (/^files?$/.test(unit)) return num + ' 个文件';
+            if (/^folders?$/.test(unit)) return num + ' 个文件夹';
+            if (/^search(es)?$/.test(unit)) return num + ' 次搜索';
+            if (/^pages?$/.test(unit)) return num + ' 个页面';
+            if (/^urls?$/.test(unit)) return num + ' 个网址';
+            if (/^domains?$/.test(unit)) return num + ' 个域名';
+            if (/^actions?$/.test(unit)) return num + ' 个操作';
+            if (/^tools?$/.test(unit)) return num + ' 个工具';
+            if (/^subagents?$/.test(unit)) return num + ' 个子智能体';
+            if (/^tasks?$/.test(unit)) return num + ' 个任务';
+            if (/^commands?$/.test(unit)) return num + ' 个命令';
+            if (/^plugins?$/.test(unit)) return num + ' 个插件';
+            if (/^skills?$/.test(unit)) return num + ' 个技能';
+            if (/^rules?$/.test(unit)) return num + ' 条规则';
+            if (/^active\s+conversations?$/.test(unit)) return num + ' 个活跃会话';
+            if (/^conversations?$/.test(unit)) return num + ' 个会话';
+            if (/^image\s+attachments?$/.test(unit)) return num + ' 个图片附件';
+            if (/^artifacts?$/.test(unit)) return num + ' 个交付件';
+            if (/^lines?\s+added$/.test(unit)) return '新增 ' + num + ' 行';
+            if (/^lines?\s+removed$/.test(unit)) return '删除 ' + num + ' 行';
+            if (/^lines?$/.test(unit)) return num + ' 行';
+            return itemStr;
+        }
+        // 无数字单复数名词兜底映射
+        const bare = trimmed.toLowerCase();
+        if (/^files?$/.test(bare)) return '文件';
+        if (/^folders?$/.test(bare)) return '文件夹';
+        if (/^search(es)?$/.test(bare)) return '搜索';
+        if (/^pages?$/.test(bare)) return '页面';
+        if (/^urls?$/.test(bare)) return '网址';
+        if (/^domains?$/.test(bare)) return '域名';
+        if (/^actions?$/.test(bare)) return '操作';
+        if (/^tools?$/.test(bare)) return '工具';
+        if (/^subagents?$/.test(bare)) return '子智能体';
+        if (/^tasks?$/.test(bare)) return '任务';
+        if (/^commands?$/.test(bare)) return '命令';
+        if (/^plugins?$/.test(bare)) return '插件';
+        if (/^skills?$/.test(bare)) return '技能';
+        if (/^rules?$/.test(bare)) return '规则';
+        if (/^active\s+conversations?$/.test(bare)) return '活跃会话';
+        if (/^conversations?$/.test(bare)) return '会话';
+        if (/^image\s+attachments?$/.test(bare)) return '图片附件';
+        if (/^artifacts?$/.test(bare)) return '交付件';
         return itemStr;
     }
 
     function translateCountList(listStr) {
         if (!listStr) return '';
-        const items = listStr.split(/,\s+(?=\d)/);
+        const items = listStr.split(/,\s+(?=\d|[a-zA-Z])/);
         return items.map(s => translateCountItem(s.trim())).join('、');
     }
 
@@ -135,6 +196,21 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         if (letterMatch) {
             const transPref = lookup(letterMatch[1]);
             if (transPref) return transPref + " (" + letterMatch[2] + ")";
+        }
+        // 差异对比源标签后缀：如 "README.md (single edit)" / "GEMINI.md (single edit)" / "App.tsx (uncommitted)"
+        const diffSourceMatch = val.match(/^(.+?)\s*\((single edit|all agent edits|uncommitted|staged|branch changes|commit)\)$/i);
+        if (diffSourceMatch) {
+            const targetPrefix = diffSourceMatch[1].trim();
+            const suffixKey = diffSourceMatch[2].toLowerCase();
+            const transSuffix = lookup(suffixKey) || suffixKey;
+            const isClose = /^Close\s+(.+)$/i.exec(targetPrefix);
+            if (isClose) {
+                const subTarget = isClose[1].trim();
+                const subTrans = lookup(subTarget) || subTarget;
+                return "关闭 " + subTrans + " (" + transSuffix + ")";
+            }
+            const transPref = lookup(targetPrefix);
+            return (transPref || targetPrefix) + " (" + transSuffix + ")";
         }
         const symbolMatch = val.match(/^([+•*>-])\s+(.+)$/);
         if (symbolMatch) {
@@ -176,12 +252,72 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
     // 声明顺序即匹配优先级，分派时词桶与通用规则按全局序号归并，语义与顺序 if 链完全一致。
     const DYNAMIC_RULES = [
         {
+            words: ['agent'],
+            run(v) {
+                if (/^Agent permissions preset selector, current:\s*(.+)$/i.test(v)) {
+                    return v.replace(/^Agent permissions preset selector, current:\s*(.+)$/i, (m, preset) => {
+                        const trans = lookup(preset) || preset;
+                        return `智能体权限预设选择器，当前：${trans}`;
+                    });
+                }
+                return null;
+            }
+        },
+        {
+            words: ['reading', 'read'],
+            run(v) {
+                const m = v.match(/^(Reading|Read)\s+(\S+)$/i);
+                if (m && isLikelyFileTarget(m[2])) {
+                    return (m[1].toLowerCase() === 'reading' ? '正在读取 ' : '已读取 ') + m[2];
+                }
+                return null;
+            }
+        },
+        {
+            words: ['scan'],
+            run(v) {
+                if (/^Scan this QR code with the camera on the device that has your passkey for\s+(.+)$/i.test(v)) {
+                    return v.replace(/^Scan this QR code with the camera on the device that has your passkey for\s+(.+)$/i, (m, rp) => {
+                        return `使用拥有 ${rp} 通行密钥的设备相机扫描此二维码`;
+                    });
+                }
+                return null;
+            }
+        },
+        {
+            words: ['sign'],
+            run(v) {
+                if (/^Sign in to\s+(.+)$/i.test(v) && !isLongProse(v)) {
+                    return v.replace(/^Sign in to\s+(.+)$/i, '登录到 $1');
+                }
+                return null;
+            }
+        },
+        {
             words: ['refreshes'],
             run(v) {
                 if (/^Refreshes in (.+?)$/i.test(v)) {
                     return v.replace(/^Refreshes in (.+?)$/i, (match, timeStr) => {
                         return translateTimeSpan(timeStr) + "后刷新";
                     });
+                }
+                return null;
+            }
+        },
+        {
+            words: ['resets'],
+            run(v) {
+                if (/^Resets\s+in\s+<1m$/i.test(v)) {
+                    return "不到 1 分钟后重置";
+                }
+                const m = v.match(/^Resets\s+in\s+(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?$/i);
+                if (m && (m[1] || m[2] || m[3])) {
+                    const [, days, hours, mins] = m;
+                    let timeStr = '';
+                    if (days) timeStr += days + '天';
+                    if (hours) timeStr += (timeStr ? ' ' : '') + hours + '小时';
+                    if (mins) timeStr += (timeStr ? ' ' : '') + mins + '分钟';
+                    if (timeStr) return timeStr + '后重置';
                 }
                 return null;
             }
@@ -276,15 +412,114 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
-            words: null,
+            words: ['task'],
             run(v) {
-                if (/^(.+?)\s+finished$/i.test(v) && !isLongProse(v)) {
-                    return v.replace(/^(.+?)\s+finished$/i, (m, prefix) => {
-                        const pCn = lookup(prefix) || prefix;
-                        return pCn + ' 已完成';
-                    });
+                const m = v.match(/^Task(?:\s+id)?\s+["']?([^"']+)["']?\s+(finished|failed)(?:\s+with\s+(result|error))?:?$/i);
+                if (m) {
+                    const taskId = m[1];
+                    const isFailed = m[2].toLowerCase() === 'failed';
+                    const withWhat = (m[3] || '').toLowerCase();
+                    let desc = '执行完成';
+                    if (isFailed || withWhat === 'error') desc = '执行失败';
+                    let suffix = '，返回结果如下：';
+                    if (withWhat === 'error') suffix = '，错误信息如下：';
+                    else if (!withWhat) suffix = '：';
+                    return `任务 "${taskId}" ${desc}${suffix}`;
                 }
                 return null;
+            }
+        },
+        {
+            words: null,
+            run(v) {
+                const m = v.match(/^(.+?)\s+finished\.?$/i);
+                if (!m) return null;
+                const prefix = m[1].trim();
+
+                // 排除英文长句/段落（如 "A comprehensive analysis of the request across all files finished"）
+                if (isLongProse(v)) {
+                    // 若符合长句特征，仅当明确为工具动作句式（以常见动词开头且包含结构化目标）时方可放行，否则遵循长句门禁保持英文
+                    const isActionHeader = /^(Check|Checking|Search|Searching|Analyze|Analyzing|Verify|Verifying|Scan|Scanning|Clean|Cleaning|Cleanup|Remove|Removing|Delete|Deleting|Query|Querying|Inspect|Inspecting)\s+/i.test(prefix);
+                    if (!isActionHeader) return null;
+                }
+
+                // 1. 字典完整匹配优先
+                const exact = lookup(prefix);
+                if (exact) return exact + ' 已完成';
+
+                // 2. 结构化短语：如 "Check Classes, Software, Browser Extensions in Registry"
+                const placeMatch = prefix.match(/^(.+?)\s+in\s+(Registry|Workspace|Codebase|Directory|Terminal|Project)$/i);
+                if (placeMatch) {
+                    const baseAction = placeMatch[1].trim();
+                    const placeMap = {
+                        'registry': '注册表', 'workspace': '工作区', 'codebase': '代码库',
+                        'directory': '目录', 'terminal': '终端', 'project': '项目'
+                    };
+                    const placeCn = placeMap[placeMatch[2].toLowerCase()] || placeMatch[2];
+                    const verbMatch = baseAction.match(/^(Check|Checking|Search|Searching|Analyze|Analyzing|Verify|Verifying|Scan|Scanning|Clean|Cleaning|Cleanup|Remove|Removing|Delete|Deleting|Query|Querying|Inspect|Inspecting)\s+(.+)$/i);
+                    if (verbMatch) {
+                        const verbMap = {
+                            'check': '检查', 'checking': '检查', 'search': '搜索', 'searching': '搜索',
+                            'analyze': '分析', 'analyzing': '分析', 'verify': '验证', 'verifying': '验证',
+                            'scan': '扫描', 'scanning': '扫描', 'clean': '清理', 'cleaning': '清理',
+                            'cleanup': '清理', 'remove': '移除', 'removing': '移除', 'delete': '删除',
+                            'deleting': '删除', 'query': '查询', 'querying': '查询', 'inspect': '排查',
+                            'inspecting': '排查'
+                        };
+                        const verbCn = verbMap[verbMatch[1].toLowerCase()] || verbMatch[1];
+                        let obj = verbMatch[2].trim();
+                        const objTransMap = {
+                            'classes': '类关联项',
+                            'software': '软件项',
+                            'browser extensions': '浏览器扩展',
+                            'extensions': '扩展',
+                            'registry keys': '注册表键',
+                            'environment variables': '环境变量',
+                            'dependencies': '依赖项',
+                            'packages': '软件包',
+                            'processes': '进程',
+                            'services': '服务',
+                            'temporary files': '临时文件',
+                            'temp files': '临时文件',
+                            'files': '文件',
+                            'folders': '文件夹',
+                            'directories': '目录',
+                            'tasks': '任务',
+                            'commands': '命令'
+                        };
+                        let objCn = obj;
+                        for (const [enKey, cnVal] of Object.entries(objTransMap)) {
+                            objCn = objCn.replace(new RegExp('\\b' + enKey + '\\b', 'gi'), cnVal);
+                        }
+                        objCn = objCn.replace(/,\s*/g, '、');
+                        return `已完成${placeCn}中的${objCn}${verbCn}`;
+                    }
+                    return `已完成${placeCn}中的${baseAction}`;
+                }
+
+                // 3. 常见动词开头的动作短语（无 in Place）：如 "Run npm test with new tests", "Verify ESLint passes"
+                const simpleVerbMatch = prefix.match(/^(Check|Checking|Search|Searching|Analyze|Analyzing|Verify|Verifying|Scan|Scanning|Clean|Cleaning|Cleanup|Remove|Removing|Delete|Deleting|Query|Querying|Inspect|Inspecting|Run|Running|Test|Testing)\s+(.+)$/i);
+                if (simpleVerbMatch) {
+                    const verbKey = simpleVerbMatch[1].toLowerCase();
+                    let rest = simpleVerbMatch[2].trim();
+                    if (verbKey === 'run' && rest.toLowerCase() === 'task') {
+                        return prefix + ' 已完成';
+                    }
+                    const verbMap = {
+                        'check': '检查', 'checking': '检查', 'search': '搜索', 'searching': '搜索',
+                        'analyze': '分析', 'analyzing': '分析', 'verify': '验证', 'verifying': '验证',
+                        'scan': '扫描', 'scanning': '扫描', 'clean': '清理', 'cleaning': '清理',
+                        'cleanup': '清理', 'remove': '移除', 'removing': '移除', 'delete': '删除',
+                        'deleting': '删除', 'query': '查询', 'querying': '查询', 'inspect': '排查',
+                        'inspecting': '排查', 'run': '运行', 'running': '运行', 'test': '测试', 'testing': '测试'
+                    };
+                    const verbCn = verbMap[verbKey] || simpleVerbMatch[1];
+                    rest = rest.replace(/\bpasses\b/gi, '检查通过');
+                    return `${verbCn} ${rest} 已完成`;
+                }
+
+                // 4. 通用兜底：保留前缀原词或已翻译词，加上"已完成"
+                return prefix + ' 已完成';
             }
         },
         {
@@ -356,6 +591,22 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (/^(\d+)% of the customization budget is available\.?$/i.test(v)) {
                     return v.replace(/^(\d+)% of the customization budget is available\.?$/i, '$1% 的定制预算可用。');
                 }
+                if (/^([\d.]+)%\s+left$/i.test(v)) {
+                    return v.replace(/^([\d.]+)%\s+left$/i, '$1% 剩余');
+                }
+                const limMatch = v.match(/^(\d+)(s|m|h|d)\s+limit$/i);
+                if (limMatch) {
+                    return `${limMatch[1]} ${unitToCn(limMatch[2])}配额限制`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['model'],
+            run(v) {
+                if (/^Model unavailable,\s*retrying in (\d+)s\s*\(attempt (\d+)\/(\d+)\)$/i.test(v)) {
+                    return v.replace(/^Model unavailable,\s*retrying in (\d+)s\s*\(attempt (\d+)\/(\d+)\)$/i, '模型不可用，将在 $1 秒后重试 (第 $2/$3 次尝试)');
+                }
                 return null;
             }
         },
@@ -399,6 +650,27 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
+            // 托盘/状态栏智能体运行计数（与主进程 translateText 内建规则同源，供渲染层复用）：
+            // "No agents running" / "No agent running" / "N agent(s) running"
+            words: ['no'],
+            run(v) {
+                if (/^No agents? running$/i.test(v)) {
+                    return '无运行中的智能体';
+                }
+                return null;
+            }
+        },
+        {
+            words: null,
+            generic: true,
+            run(v) {
+                if (/^(\d+)\s+agents?\s+running$/i.test(v)) {
+                    return v.replace(/^(\d+)\s+agents?\s+running$/i, '$1 个智能体运行中');
+                }
+                return null;
+            }
+        },
+        {
             words: ['show'],
             run(v) {
                 if (/^Show (\d+) more(\.\.\.|…)?$/i.test(v)) {
@@ -421,11 +693,12 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
-            words: ['rules', 'skills'],
+            words: ['rules', 'skills', 'subagents'],
             run(v) {
-                if (/^(Rules|Skills):\s*([\d,]+)\s*tokens$/i.test(v)) {
-                    return v.replace(/^(Rules|Skills):\s*([\d,]+)\s*tokens$/i, (m, type, num) => {
-                        const t = type.toLowerCase() === 'rules' ? '规则' : '技能';
+                if (/^(Rules|Skills|Subagents):\s*([\d,]+)\s*tokens$/i.test(v)) {
+                    return v.replace(/^(Rules|Skills|Subagents):\s*([\d,]+)\s*tokens$/i, (m, type, num) => {
+                        const low = type.toLowerCase();
+                        const t = low === 'rules' ? '规则' : (low === 'skills' ? '技能' : '子智能体');
                         return t + '：' + num + ' tokens';
                     });
                 }
@@ -441,6 +714,13 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                         return '媒体 (' + d + ' ' + time + (ap ? ' ' + ap : '') + ')';
                     });
                 }
+                // 带日期的媒体时间戳："Media (Sep 10 10:50 PM)"
+                const dm = v.match(/^Media \(([A-Za-z]{3,9})\s+(\d{1,2})(?:\s+(\d{1,2}:\d{2})\s*(AM|PM)?)?\)$/i);
+                if (dm) {
+                    const monMap = { jan: '1月', feb: '2月', mar: '3月', apr: '4月', may: '5月', jun: '6月', jul: '7月', aug: '8月', sep: '9月', oct: '10月', nov: '11月', dec: '12月' };
+                    const mon = monMap[dm[1].toLowerCase().slice(0, 3)] || dm[1];
+                    return '媒体 (' + mon + dm[2] + '日' + (dm[3] ? ' ' + dm[3] + (dm[4] ? ' ' + dm[4] : '') : '') + ')';
+                }
                 return null;
             }
         },
@@ -449,6 +729,39 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             run(v) {
                 if (/^Select model, current: (.+)$/i.test(v)) {
                     return v.replace(/^Select model, current: (.+)$/i, '选择模型，当前：$1');
+                }
+                return null;
+            }
+        },
+        {
+            // 商店列表项操作入口："More actions for <插件名>"
+            words: ['more'],
+            run(v) {
+                if (/^More actions for (.+)$/i.test(v)) {
+                    return v.replace(/^More actions for (.+)$/i, '$1 的更多操作');
+                }
+                return null;
+            }
+        },
+        {
+            // 全局自定义状态（含可变路径）："Global: Installed in <path>"
+            words: ['global'],
+            run(v) {
+                if (/^Global:\s*Installed in (.+)$/i.test(v)) {
+                    return v.replace(/^Global:\s*Installed in (.+)$/i, '全局：已安装于 $1');
+                }
+                return null;
+            }
+        },
+        {
+            // 技能/规则筛选器："Filter skills and rules: All"
+            words: ['filter'],
+            run(v) {
+                if (/^Filter skills and rules:\s*(.+)$/i.test(v)) {
+                    return v.replace(/^Filter skills and rules:\s*(.+)$/i, (m, val) => {
+                        if (val.trim().toLowerCase() === 'all') return '筛选技能和规则：全部';
+                        return '筛选技能和规则：' + val.trim();
+                    });
                 }
                 return null;
             }
@@ -503,8 +816,12 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         {
             words: ['waiting'],
             run(v) {
+                const cmdWait = v.match(/^Waiting for command completion \(up to (\d+) seconds?\)$/i);
+                if (cmdWait) {
+                    return `等待命令执行完成 (最多 ${cmdWait[1]} 秒)`;
+                }
                 if (/^Waiting for (.+?)(\.{1,3}|…)?$/i.test(v)) {
-                    return v.replace(/^Waiting for (.+?)(\.{1,3}|…)?$/i, (match, target, dots) => {
+                    return v.replace(/^Waiting for (.+?)(\.{1,3}|…)?$/i, (match, target) => {
                         let t = target.trim().toLowerCase();
                         let trans = target;
                         if (t === 'input') trans = "输入";
@@ -525,6 +842,9 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                         return "已思考 " + num + " " + unitToCn(unit) + (dots || "");
                     });
                 }
+                if (/^Thinking for$/i.test(v)) {
+                    return "已思考 ";
+                }
                 return null;
             }
         },
@@ -535,6 +855,9 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                     return v.replace(/^Running for (\d+)(s|m|h|d|w|mo|yr)?$/i, (match, num, unit) => {
                         return "已运行 " + num + " " + unitToCn(unit);
                     });
+                }
+                if (/^Running for$/i.test(v)) {
+                    return "已运行 ";
                 }
                 return null;
             }
@@ -547,14 +870,42 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                         return "已执行 " + num + " " + unitToCn(unit);
                     });
                 }
+                if (/^Executing for$/i.test(v)) {
+                    return "已执行 ";
+                }
+                return null;
+            }
+        },
+        {
+            words: ['compacting', 'compacted'],
+            run(v) {
+                const dotMatch = v.match(/^(Compacting|Compacted)\s*[·・]\s*(.+)$/i);
+                if (dotMatch) {
+                    const prefix = dotMatch[1].toLowerCase() === 'compacted' ? '已压缩上下文 · ' : '压缩上下文中 · ';
+                    return prefix + translateCompactDuration(dotMatch[2]);
+                }
+                if (/^(Compacting|Compacted)\s*\(?(\d+)(s|m|h|d|w|mo|yr)?\)?(\.{0,3}|…)?$/i.test(v)) {
+                    return v.replace(/^(Compacting|Compacted)\s*\(?(\d+)(s|m|h|d|w|mo|yr)?\)?(\.{0,3}|…)?$/i, (match, verb, num, unit, dots) => {
+                        const isDone = verb.toLowerCase() === 'compacted';
+                        const prefix = isDone ? "已压缩上下文 (" : "压缩上下文中 (";
+                        return prefix + num + " " + unitToCn(unit) + ")" + (dots || "");
+                    });
+                }
+                if (/^(Compacting|Compacted)\s+for\s+(\d+)(s|m|h|d|w|mo|yr)?(\.{0,3}|…)?$/i.test(v)) {
+                    return v.replace(/^(Compacting|Compacted)\s+for\s+(\d+)(s|m|h|d|w|mo|yr)?(\.{0,3}|…)?$/i, (match, verb, num, unit, dots) => {
+                        const isDone = verb.toLowerCase() === 'compacted';
+                        const prefix = isDone ? "上下文已压缩 " : "已压缩上下文 ";
+                        return prefix + num + " " + unitToCn(unit) + (dots || "");
+                    });
+                }
                 return null;
             }
         },
         {
             words: ['thought'],
             run(v) {
-                if (/^Thought for (\d+)(s|m+h)?$/i.test(v)) {
-                    return v.replace(/^Thought for (\d+)(s|m+h)?$/i, (match, num, unit) => {
+                if (/^Thought for (\d+)(s|m|h)?$/i.test(v)) {
+                    return v.replace(/^Thought for (\d+)(s|m|h)?$/i, (match, num, unit) => {
                         return "思考了 " + num + " " + unitToCn(unit);
                     });
                 }
@@ -573,13 +924,157 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
-            words: ['ran'],
+            words: ['explored', 'exploring'],
             run(v) {
-                if (/^Ran\s+(.+)$/i.test(v) && !isLongProse(v)) {
-                    return v.replace(/^Ran\s+(.+)$/i, (match, prefix) => {
-                        return verbCountPhrase(prefix, "已执行 ", "正在执行 ", " 正在处理...");
-                    });
+                if (/[a-zA-Z0-9_$]+\.[a-zA-Z0-9_$]+\(/.test(v)) return null;
+
+                // 多动作分句摘要：以 , (ran|running|edited|editing) 分隔动词子句（不破坏宾语内部的逗号列表）
+                const clauseParts = v.split(/,\s+(?=(?:ran|running|edited|editing)\b)/i);
+                if (clauseParts.length > 1) {
+                    const translatedParts = [];
+                    let hasMatch = true;
+                    for (const clause of clauseParts) {
+                        const m = clause.match(/^(explored|exploring|ran|running|edited|editing)\s+(.+)$/i);
+                        if (!m) {
+                            hasMatch = false;
+                            break;
+                        }
+                        const verb = m[1].toLowerCase();
+                        const obj = m[2].trim();
+                        let prefix = '';
+                        if (verb === 'explored') prefix = '已探索';
+                        else if (verb === 'exploring') prefix = '正在探索';
+                        else if (verb === 'ran') prefix = '已执行';
+                        else if (verb === 'running') prefix = '正在执行';
+                        else if (verb === 'edited') prefix = '已编辑';
+                        else if (verb === 'editing') prefix = '正在编辑';
+
+                        const transObj = translateCountList(obj);
+                        const finalObj = (transObj && transObj !== obj) ? transObj : obj;
+                        const needSpace = /^[\d]/.test(finalObj);
+                        translatedParts.push(prefix + (needSpace ? ' ' : '') + finalObj);
+                    }
+                    if (hasMatch && translatedParts.length > 0) {
+                        return translatedParts.join('，');
+                    }
                 }
+
+                // 单项摘要：如 "Exploring file" / "Explored 1 file" / "Explored 2 tasks" / "Explored files"
+                const countMatch = v.match(/^(Explored|Exploring)\s+(.+)$/i);
+                if (countMatch) {
+                    const trans = translateCountList(countMatch[2]);
+                    if (trans && trans !== countMatch[2]) {
+                        const isExploring = countMatch[1].toLowerCase() === 'exploring';
+                        const prefix = isExploring ? "正在探索" : "已探索";
+                        const needSpace = /^[\d]/.test(trans);
+                        return prefix + (needSpace ? ' ' : '') + trans;
+                    }
+                }
+                return null;
+            }
+        },
+        {
+            words: ['ran', 'running'],
+            run(v) {
+                const m = v.match(/^(Ran|Running)(?::\s*|\s+)(.+)$/i);
+                if (!m) return null;
+
+                const verb = m[1].toLowerCase();
+                const isRunning = verb === 'running';
+                const body = m[2].trim();
+
+                // 1. 处理冒号前缀结构：如 "Running command: ...", "Running script: ...", "Running test: ..."
+                const subPrefMatch = body.match(/^(command|script|test|task)s?:\s*(.+)$/i);
+                if (subPrefMatch) {
+                    const kind = subPrefMatch[1].toLowerCase();
+                    const kindCn = kind === 'command' ? '命令' : (kind === 'script' ? '脚本' : (kind === 'test' ? '测试' : '任务'));
+                    const prefixCn = isRunning ? `正在执行${kindCn}：` : `已执行${kindCn}：`;
+                    let target = subPrefMatch[2];
+                    if (kind === 'task') target = translateTaskTarget(target);
+                    return prefixCn + target;
+                }
+
+                // 2. 处理纯特定动词目标：如 "Running tests", "Running tests...", "Running script", "Running script..."
+                if (/^tests?(\.{3})?$/i.test(body)) {
+                    return (isRunning ? "正在运行测试" : "已运行测试") + (body.endsWith('...') ? "..." : "");
+                }
+                if (/^scripts?(\.{3})?$/i.test(body)) {
+                    return (isRunning ? "正在运行脚本" : "已运行脚本") + (body.endsWith('...') ? "..." : "");
+                }
+                if (/^commands?(\.{3})?$/i.test(body)) {
+                    return (isRunning ? "正在运行命令" : "已运行命令") + (body.endsWith('...') ? "..." : "");
+                }
+
+                // 3. 处理带类型的脚本短语：如 "Running test script", "Running build script", "Ran python script"
+                const scriptTypeMatch = body.match(/^(?:the\s+)?([a-zA-Z0-9_\- ]+?)\s+scripts?(\.{3})?$/i);
+                if (scriptTypeMatch && !isLongProse(body)) {
+                    const rawType = scriptTypeMatch[1].trim().toLowerCase();
+                    const typeMap = {
+                        'test': '测试', 'tests': '测试', 'testing': '测试',
+                        'unit test': '单元测试', 'unit tests': '单元测试',
+                        'integration test': '集成测试', 'integration tests': '集成测试',
+                        'build': '构建', 'cleanup': '清理', 'clean': '清理',
+                        'deployment': '部署', 'deploy': '部署',
+                        'migration': '迁移', 'migrate': '迁移',
+                        'validation': '验证', 'validate': '验证',
+                        'verification': '验证', 'verify': '验证',
+                        'helper': '辅助', 'scratch': '临时', 'temp': '临时',
+                        'setup': '安装配置', 'install': '安装',
+                        'node': 'Node', 'python': 'Python', 'powershell': 'PowerShell',
+                        'bash': 'Bash', 'shell': 'Shell'
+                    };
+                    const typeCn = typeMap[rawType] || scriptTypeMatch[1].trim();
+                    const dots = scriptTypeMatch[2] || '';
+                    return (isRunning ? "正在运行" : "已运行") + typeCn + "脚本" + dots;
+                }
+
+                // 4. 处理带类型的测试短语：如 "Running unit tests", "Running integration tests"
+                const testTypeMatch = body.match(/^(?:the\s+)?([a-zA-Z0-9_\- ]+?)\s+tests?(\.{3})?$/i);
+                if (testTypeMatch && !isLongProse(body)) {
+                    const rawType = testTypeMatch[1].trim().toLowerCase();
+                    const testTypeMap = {
+                        'unit': '单元', 'integration': '集成', 'e2e': '端到端',
+                        'smoke': '冒烟', 'regression': '回归'
+                    };
+                    if (testTypeMap[rawType]) {
+                        const dots = testTypeMatch[2] || '';
+                        return (isRunning ? "正在运行" : "已运行") + testTypeMap[rawType] + "测试" + dots;
+                    }
+                }
+
+                // 5. 处理 script / task 直接修饰目标：如 "Running script \"test.js\"", "Running script ./build.sh", "Running task task-123"
+                const scriptMatch = body.match(/^scripts?\s+(.+)$/i);
+                if (scriptMatch) {
+                    const prefixCn = isRunning ? "正在执行脚本 " : "已执行脚本 ";
+                    return prefixCn + scriptMatch[1];
+                }
+                const taskMatch = body.match(/^tasks?\s+(.+)$/i);
+                if (taskMatch) {
+                    const prefixCn = isRunning ? "正在执行任务 " : "已执行任务 ";
+                    return prefixCn + translateTaskTarget(taskMatch[1]);
+                }
+
+                // 6. 处理命令与脚本执行目标识别（CLI 解释器/工具、路径、脚本扩展名、引号、参数）
+                const isCmd = /^(node|python[0-9.]*|npm|npx|git|cargo|go|docker|pnpm|yarn|bun|deno|curl|powershell|pwsh|bash|sh|cmd|pip[0-9.]*|pytest|make|mvn|gradle)\b/i.test(body)
+                           || /^(\.[\\/]|\/|[a-zA-Z]:[\\/])/i.test(body)
+                           || /\.(js|mjs|cjs|ts|py|sh|bash|ps1|bat|cmd|rb|php|pl|lua|r|go|rs)\b/i.test(body)
+                           || /["'`\\]/.test(body)
+                           || /--?[a-z0-9]/i.test(body);
+
+                if (isCmd) {
+                    const isWorking = / Working\.\.\.$/i.test(body);
+                    const cleanBody = body.replace(/ Working\.\.\.$/i, '');
+                    return (isRunning || isWorking ? "正在执行 " : "已执行 ") + cleanBody + (isWorking ? " 正在处理..." : "");
+                }
+
+                // 7. 计数列表或短文本（如 "Ran 3 files", "Ran 3 files Working...", "Running 2 files"）
+                if (!isLongProse(v)) {
+                    const isWorking = / Working\.\.\.$/i.test(body);
+                    const cleanBody = body.replace(/ Working\.\.\.$/i, '');
+                    const trans = translateCountList(cleanBody);
+                    return (isRunning || isWorking ? "正在执行 " : "已执行 ") + trans + (isWorking ? " 正在处理..." : "");
+                }
+
                 return null;
             }
         },
@@ -597,14 +1092,61 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
+            words: ['searching'],
+            run(v) {
+                if (/^Searching\s+web\s+for\s+(.+)$/i.test(v) && !isLongProse(v)) {
+                    return v.replace(/^Searching\s+web\s+for\s+(.+)$/i, '正在搜索网页：$1');
+                }
+                return null;
+            }
+        },
+        {
+            words: ['web'],
+            run(v) {
+                // 网页搜索动作摘要：如 "Web search opencode go api" / "Web search: ..."
+                const m = v.match(/^Web\s+search(ed|ing)?(?::\s*|\s+)(.+)$/i);
+                if (m && !isLongProse(v)) {
+                    const form = (m[1] || '').toLowerCase();
+                    const action = form === 'ing' ? '正在网络搜索' : (form === 'ed' ? '已网络搜索' : '网络搜索');
+                    const sep = m[0].includes(':') ? '：' : ' ';
+                    return action + sep + m[2].trim();
+                }
+                return null;
+            }
+        },
+        {
+            words: ['no'],
+            run(v) {
+                if (/^No\s+more\s+older\s+messages,\s+showing\s+(\d+)\s+of\s+(\d+)$/i.test(v)) {
+                    return v.replace(/^No\s+more\s+older\s+messages,\s+showing\s+(\d+)\s+of\s+(\d+)$/i, '已无更早消息，显示第 $1 条，共 $2 条');
+                }
+                return null;
+            }
+        },
+        {
+            words: ['select'],
+            run(v) {
+                if (/^Select\s+project,\s+current:\s*(.+)$/i.test(v) && !isLongProse(v)) {
+                    return v.replace(/^Select\s+project,\s+current:\s*(.+)$/i, (m, proj) => {
+                        const pCn = lookup(proj) || proj;
+                        return '选择项目，当前：' + pCn;
+                    });
+                }
+                return null;
+            }
+        },
+        {
             // 任务状态动词：14 个分支统一合并
             words: ['checked', 'checking', 'killed', 'killing', 'started', 'starting', 'paused', 'pausing', 'resumed', 'resuming', 'created', 'creating', 'sent', 'sending'],
             run(v) {
-                const taskVerbMatch = v.match(/^(Checked|Checking|Killed|Killing|Started|Starting|Paused|Pausing|Resumed|Resuming|Created|Creating|Sent input to|Sending input to)\s+task\s+(.+)$/i);
+                const taskVerbMatch = v.match(/^(Checked|Checking|Killed|Killing|Started|Starting|Paused|Pausing|Resumed|Resuming|Created|Creating|Sent input to|Sending input to)\s+task(?:\s+(.+))?$/i);
                 if (taskVerbMatch && !isLongProse(v)) {
                     const actionKey = taskVerbMatch[1].toLowerCase();
                     const prefix = TASK_VERB_ACTIONS[actionKey] || (taskVerbMatch[1] + ' task ');
-                    return prefix + translateTaskTarget(taskVerbMatch[2]);
+                    if (taskVerbMatch[2]) {
+                        return prefix + translateTaskTarget(taskVerbMatch[2]);
+                    }
+                    return prefix.trim();
                 }
                 return null;
             }
@@ -783,6 +1325,14 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (/^See all \((\d+)\)$/i.test(v)) {
                     return v.replace(/^See all \((\d+)\)$/i, '显示全部 ($1)');
                 }
+                if (/^See (\d+) more$/i.test(v)) {
+                    return v.replace(/^See (\d+) more$/i, '显示另外 $1 个...');
+                }
+                if (/^See (more|less) in (.+)$/i.test(v)) {
+                    return v.replace(/^See (more|less) in (.+)$/i, (m, moreLess, where) => {
+                        return moreLess.toLowerCase() === 'more' ? '在 ' + where + ' 中查看更多' : '在 ' + where + ' 中收起';
+                    });
+                }
                 return null;
             }
         },
@@ -816,6 +1366,18 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
+            // 紧凑相对时间 + ago："7h ago" / "1mo ago"（完整单词式由下条覆盖）
+            words: null,
+            run(v) {
+                if (/^(\d+)\s*(s|m|h|d|w|mo|yr)\s+ago$/i.test(v)) {
+                    return v.replace(/^(\d+)\s*(s|m|h|d|w|mo|yr)\s+ago$/i, (match, num, unit) => {
+                        return num + ' ' + agoUnitCn(unit) + '前';
+                    });
+                }
+                return null;
+            }
+        },
+        {
             // 完整时间戳句式："3 hours ago" / "1 minute ago"（单节点形态；客户端拆分渲染时由字典分片键兜底）
             words: null,
             run(v) {
@@ -823,6 +1385,63 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                     return v.replace(/^(\d+)\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+ago$/i, (m, num, unit) => {
                         return num + " " + agoUnitCn(unit) + "前";
                     });
+                }
+                return null;
+            }
+        },
+        {
+            // 纯时间数字与单位独立跨度：如 "10 seconds", "5 seconds", "3 minutes", "2 hours"
+            words: null,
+            generic: true,
+            run(v) {
+                const durationMatch = v.match(/^(\d+)\s*(seconds?|minutes?|hours?|days?|weeks?|months?|years?|mins?|hrs?|sec|ms)$/i);
+                if (durationMatch) {
+                    const num = durationMatch[1];
+                    const unit = durationMatch[2].toLowerCase();
+                    const unitMap = {
+                        's': '秒', 'sec': '秒', 'second': '秒', 'seconds': '秒',
+                        'm': '分钟', 'min': '分钟', 'mins': '分钟', 'minute': '分钟', 'minutes': '分钟',
+                        'h': '小时', 'hr': '小时', 'hrs': '小时', 'hour': '小时', 'hours': '小时',
+                        'd': '天', 'day': '天', 'days': '天',
+                        'w': '周', 'week': '周', 'weeks': '周',
+                        'month': '个月', 'months': '个月',
+                        'year': '年', 'years': '年',
+                        'ms': '毫秒'
+                    };
+                    const unitCn = unitMap[unit] || unit;
+                    return num + ' ' + unitCn;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['wait', 'timer'],
+            generic: true,
+            run(v) {
+                // 1. 带 Prompt 前缀的定时器到期：如 "Wait for test completion: Timer has expired"
+                const promptTimerMatch = v.match(/^(.+?):\s*Timer\s+has\s+expired\.?$/i);
+                if (promptTimerMatch) {
+                    let prompt = promptTimerMatch[1].trim();
+                    const waitMatch = prompt.match(/^Wait\s+for\s+(.+)$/i);
+                    if (waitMatch) {
+                        const target = waitMatch[1].trim();
+                        const targetMap = {
+                            'test completion': '测试完成',
+                            'task completion': '任务完成',
+                            'command completion': '命令完成',
+                            'lint to complete': '代码检查完成',
+                            'tests to complete': '测试完成'
+                        };
+                        const targetCn = targetMap[target.toLowerCase()] || target;
+                        prompt = '等待' + targetCn;
+                    } else {
+                        prompt = lookup(prompt) || prompt;
+                    }
+                    return prompt + '：定时器已到期';
+                }
+                // 2. 纯到期提示：如 "Timer has expired"
+                if (/^Timer\s+has\s+expired\.?$/i.test(v)) {
+                    return '定时器已到期';
                 }
                 return null;
             }
@@ -936,6 +1555,260 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 }
                 return null;
             }
+        },
+        {
+            words: ['close'],
+            run(v, orig, node) {
+                const m = v.match(/^Close\s+(.+)$/i);
+                if (m) {
+                    const target = m[1].trim();
+                    const targetTrans = translateString(target, node) || target;
+                    return '关闭 ' + targetTrans;
+                }
+                return null;
+            }
+        },
+        // WSL 动态提示规则
+        {
+            words: ['this'],
+            run(v) {
+                const m = v.match(/^This folder belongs to the WSL distro "([^"]+)", but this window is connected to "([^"]+)"\.?$/i);
+                if (m) {
+                    return `此文件夹属于 WSL 发行版 "${m[1]}"，但当前窗口已连接至 "${m[2]}"。`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['this'],
+            run(v) {
+                const m = v.match(/^This location cannot be opened in WSL:\s*(.*)$/i);
+                if (m) {
+                    return '无法在 WSL 中打开此位置：' + m[1];
+                }
+                return null;
+            }
+        },
+        {
+            words: ['installing'],
+            run(v) {
+                const m = v.match(/^Installing into (.+?)(…|\.\.\.)$/i);
+                if (m) {
+                    return '正在安装到 ' + m[1] + m[2];
+                }
+                return null;
+            }
+        },
+        {
+            words: ['setting'],
+            run(v) {
+                const m = v.match(/^Setting up WSL:\s*(.+)$/i);
+                if (m) {
+                    return '正在配置 WSL：' + m[1];
+                }
+                return null;
+            }
+        },
+        {
+            words: ['the'],
+            run(v) {
+                const m = v.match(/^The WSL distro "([^"]+)" is no longer installed\.?$/i);
+                if (m) {
+                    return `WSL 发行版 "${m[1]}" 已不再安装在系统中。`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['failed'],
+            run(v, orig) {
+                const m = v.match(/^Failed to install the server into WSL distro "([^"]+)":(?:\s*(.*))?$/i);
+                if (m) {
+                    const sep = (orig && orig.includes('\n')) ? '\n' : ' ';
+                    const rest = m[2] ? (sep + m[2]) : '';
+                    return `无法将服务端安装到 WSL 发行版 "${m[1]}"：${rest}`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['mark'],
+            run(v) {
+                const m = v.match(/^Mark (?:all )?(\d+) conversations? as read$/i);
+                if (m) {
+                    return m[0].toLowerCase().includes('all')
+                        ? `将全部 ${m[1]} 个会话标记为已读`
+                        : `将 ${m[1]} 个会话标记为已读`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['are'],
+            run(v) {
+                const m = v.match(/^Are you sure you want to mark (?:all )?(\d+) conversations? as read\? This action cannot be undone\.$/i);
+                if (m) {
+                    return m[0].toLowerCase().includes('all')
+                        ? `确定将全部 ${m[1]} 个会话标记为已读吗？此操作无法撤销。`
+                        : `确定将 ${m[1]} 个会话标记为已读吗？此操作无法撤销。`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['shortcut'],
+            run(v) {
+                const m = v.match(/^Shortcut\s+(.+?)\s+for\s+(.+)$/i);
+                if (m) {
+                    const key = m[1].trim();
+                    const actionCn = translateActionLabel(m[2]);
+                    return `${actionCn} (快捷键 ${key})`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['add'],
+            run(v) {
+                const m = v.match(/^Add shortcut for\s+(.+)$/i);
+                if (m) {
+                    return `为“${translateActionLabel(m[1])}”添加快捷键`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['turn'],
+            run(v) {
+                const m = v.match(/^Turn\s+(\d+)\s+of\s+(\d+)$/i);
+                if (m) {
+                    return `第 ${m[1]} / ${m[2]} 轮`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['go'],
+            run(v) {
+                const m = v.match(/^Go to turn\s+(\d+)\s+of\s+(\d+)$/i);
+                if (m) {
+                    return `跳转到第 ${m[1]} / ${m[2]} 轮`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['still'],
+            run(v) {
+                const m = v.match(/^Still thinking(?:,\s*(\d+)\s*(?:seconds?|s))?$/i);
+                if (m) {
+                    return m[1] ? `正在深入思考，已用时 ${m[1]} 秒` : `正在深入思考...`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['editing'],
+            run(v) {
+                const m = v.match(/^Editing\s+([^\s]+)$/i);
+                if (m && isLikelyFileTarget(m[1])) {
+                    return `正在编辑 ${m[1]}`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['analyzing'],
+            run(v) {
+                const m = v.match(/^Analyzing\s+([^\s]+)$/i);
+                if (m && isLikelyFileTarget(m[1])) {
+                    return `正在分析 ${m[1]}`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['open', 'remove'],
+            run(v) {
+                const mImg = v.match(/^(Open|Remove)\s+(.+\.(?:png|jpg|jpeg|gif|webp|svg|bmp|ico))$/i);
+                if (mImg) {
+                    return (mImg[1].toLowerCase() === 'open' ? '打开 ' : '移除 ') + mImg[2];
+                }
+                const mRm = v.match(/^Remove shortcut\s+(.+?)\s+for\s+(.+)$/i);
+                if (mRm) {
+                    return `移除快捷键 ${mRm[1].trim()} (${translateActionLabel(mRm[2])})`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['where'],
+            run(v) {
+                const m = v.match(/^Where the agent runs,\s*current:\s*(.+)$/i);
+                if (m) {
+                    const val = m[1].trim();
+                    const valCn = lookup(val) || translateDynamicText(val, val) || val;
+                    return `代理运行位置，当前：${valCn}`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['forked'],
+            run(v) {
+                const m = v.match(/^Forked from\s+(.+)$/i);
+                if (m) {
+                    return `派生自 ${m[1]}`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['hey'],
+            run(v) {
+                const mBuild = v.match(/^Hey\s+(.+?),\s+what should we build today\?$/i);
+                if (mBuild) {
+                    return mBuild[1].trim().toLowerCase() === 'there'
+                        ? '你好，今天想构建什么？'
+                        : `你好，${mBuild[1].trim()}，今天想构建什么？`;
+                }
+                const mBang = v.match(/^Hey\s+([^\s!]{1,32})!$/i);
+                if (mBang) {
+                    return mBang[1].toLowerCase() === 'there' ? '你好！' : `你好，${mBang[1]}！`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['welcome'],
+            run(v) {
+                const m = v.match(/^Welcome back(?:,\s+(.+?))?\.\s+Where should we pick up\?$/i);
+                if (m) {
+                    return `欢迎回来${m[1] ? '，' + m[1].trim() : ''}。我们从哪里继续？`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['good'],
+            run(v) {
+                const m = v.match(/^Good to see you(?:,\s+(.+?))?\.\s+What's next\?$/i);
+                if (m) {
+                    return `很高兴再次见到你${m[1] ? '，' + m[1].trim() : ''}。接下来做什么？`;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['gemini', 'claude', 'gpt', 'openai', 'anthropic'],
+            run(v) {
+                const m = v.match(/^(Gemini|Claude|GPT|OpenAI|Anthropic)(.*?)\s+(Daily|Weekly)\s+Limit$/i);
+                if (m) {
+                    const kind = m[3].toLowerCase() === 'daily' ? '每日限额' : '每周限额';
+                    return `${m[1]}${m[2]} ${kind}`;
+                }
+                return null;
+            }
         }
     ];
 
@@ -993,15 +1866,17 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
     }
 
 
-    // 文本物理特征与代码语法防御：识别路径、网址、扩展名、UUID/Hash、CLI 参数与代码调用，一律保持原样
+    // 文本物理特征与代码语法防御：识别路径、网址、扩展名、UUID/Hash、邮箱、像素值、CLI 参数与代码调用，一律保持原样
     function isCodeLikeText(valNorm) {
         if (/^(https?:\/\/|[a-zA-Z]:[\\/]|[\\/][a-zA-Z0-9_.-]|\.[\\/]|\.\.[\\/])/.test(valNorm)) return true;
         if (/^[a-zA-Z0-9_\-.]+\.(js|ts|jsx|tsx|json|py|go|rs|cpp|c|h|hpp|java|kt|dart|html|css|scss|md|mdx|yaml|yml|toml|xml|sql|sh|bat|ps1|asar|exe|dll|zip|tar|gz|png|jpg|svg|ico|txt|log|env)$/i.test(valNorm)) return true;
+        if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(valNorm)) return true;
+        if (/^\d+(?:\.\d+)?px$/i.test(valNorm)) return true;
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valNorm)) return true;
         if (/^[0-9a-f]{7,40}$/i.test(valNorm)) return true;
         if (/^--?[a-zA-Z0-9_-]+(=.*)?$/.test(valNorm)) return true;
         // 纯代码语法特征过滤：放行动作步骤标题（如 Ran node ...），跳过代码调用特征
-        if (!/^(Ran|Running|Explored|Analyzed|Searched|Edited|Thought for|Worked for|Checked|Killed|Starting|Started|Timed|Status|The command exited|Verify|Commit)\b/i.test(valNorm)) {
+        if (!/^(Ran|Running|Explored|Exploring|Analyzed|Analyzing|Searched|Searching|Web search|Edited|Editing|Read|Reading|Thought for|Worked for|Checked|Checking|Killed|Killing|Starting|Started|Timed|Status|The command exited|Verify|Commit|Shortcut|Add shortcut|Remove shortcut|Where the agent runs|Waiting for command completion|Turn|Go to turn|Still thinking)\b/i.test(valNorm)) {
             if (/[a-zA-Z0-9_$]+\.[a-zA-Z0-9_$]+\(/.test(valNorm) || /^[a-zA-Z0-9_$]+\(.*\)$/.test(valNorm)) return true;
         }
         return false;

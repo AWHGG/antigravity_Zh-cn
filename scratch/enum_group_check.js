@@ -19,6 +19,8 @@ const groups = {
   '布局': ['Narrow', 'Wide', 'Compact'],
   '频率': ['Daily', 'Weekly', 'Monthly'],
   '开关': ['On', 'Off'],
+  '开关动作': ['Enable', 'Disable'],
+  '批量开关动作': ['Enable All', 'Disable All'],
   '启用状态': ['Enabled', 'Disabled', 'Active', 'Inactive'],
   '连接状态': ['Connected', 'Disconnected', 'Connecting...', 'Failed to connect'],
   '方向': ['Previous', 'Next'],

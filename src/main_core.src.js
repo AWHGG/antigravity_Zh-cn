@@ -21,7 +21,7 @@ function translateText(text) {
     if (/^(\d+)\s+agents?\s+running$/i.test(n)) {
         return n.replace(/^(\d+)\s+agents?\s+running$/i, "$1 个智能体运行中");
     }
-    if (n === 'No agents running') {
+    if (n === 'No agents running' || n === 'No agent running') {
         return '无运行中的智能体';
     }
     if (/^Version\s*([\d.]*)$/i.test(n)) {
@@ -30,10 +30,20 @@ function translateText(text) {
     // 复合窗口标题分段（如 "New chat — Antigravity" / "Settings - Antigravity"）
     const compound = translateCompoundTitle(text, part => translateText(part));
     if (compound !== null) return compound;
+    // 兼容 WSL 窗口标题后缀（如 "Antigravity (WSL: Ubuntu)" 或 "New chat — Antigravity (WSL: Ubuntu)"）
+    const wslTitleMatch = text.match(/^(.+?)\s+(\(WSL:[^)]+\))$/i);
+    if (wslTitleMatch) {
+        const baseTitle = wslTitleMatch[1];
+        const wslSuffix = wslTitleMatch[2];
+        const baseTrans = translateText(baseTitle);
+        if (baseTrans !== baseTitle) {
+            return baseTrans ? (baseTrans + ' ' + wslSuffix) : wslSuffix;
+        }
+    }
     return text;
 }
 
-// 统一菜单与模板翻译函数（消除 translateMenu 与 translateTemplate 结构重复）
+// 统一菜单与模板翻译函数（消除结构重复）
 function translateMenuItems(items) {
     if (!Array.isArray(items)) return;
     for (const item of items) {
@@ -46,6 +56,10 @@ function translateMenuItems(items) {
             if (m) {
                 mnemonic = "(&" + m[1] + ")";
                 cleanLabel = label.replace('&', '');
+            }
+            if (!item.__origLabel) {
+                item.__origLabel = cleanLabel;
+                item.__rawOrigLabel = label;
             }
             const translated = translateText(cleanLabel);
             if (translated !== null && translated !== cleanLabel) {
@@ -67,9 +81,6 @@ function translateMenuItems(items) {
         }
     }
 }
-
-const translateMenu = translateMenuItems;
-const translateTemplate = translateMenuItems;
 
 function translateDialogOptions(opts) {
     if (!opts || typeof opts !== 'object') return;
@@ -133,8 +144,96 @@ if (electron.Menu) {
                 return origPopup.call(this, options);
             };
         });
+        try {
+            const desc = Object.getOwnPropertyDescriptor(electron.Menu.prototype, 'items');
+            if (desc && typeof desc.get === 'function') {
+                const origGet = desc.get;
+                Object.defineProperty(electron.Menu.prototype, 'items', {
+                    configurable: true,
+                    enumerable: desc.enumerable,
+                    get() {
+                        const items = origGet.call(this);
+                        if (Array.isArray(items) && !items.__agFindPatched) {
+                            items.__agFindPatched = true;
+                            const origFind = items.find;
+                            items.find = function(predicate, thisArg) {
+                                const found = origFind.call(this, predicate, thisArg);
+                                if (found !== undefined) return found;
+                                for (let i = 0; i < this.length; i++) {
+                                    const it = this[i];
+                                    if (it && (it.__origLabel || it.__rawOrigLabel)) {
+                                        const cur = it.label;
+                                        try {
+                                            if (it.__origLabel) {
+                                                it.label = it.__origLabel;
+                                                if (predicate.call(thisArg, it, i, this)) {
+                                                    it.label = cur;
+                                                    return it;
+                                                }
+                                            }
+                                            if (it.__rawOrigLabel && it.__rawOrigLabel !== it.__origLabel) {
+                                                it.label = it.__rawOrigLabel;
+                                                if (predicate.call(thisArg, it, i, this)) {
+                                                    it.label = cur;
+                                                    return it;
+                                                }
+                                            }
+                                        } finally {
+                                            it.label = cur;
+                                        }
+                                    }
+                                }
+                                return undefined;
+                            };
+                        }
+                        return items;
+                    }
+                });
+            }
+        } catch (_) {}
+        safePatch(electron.Menu.prototype, 'getMenuItemById', function(origGetItem) {
+            return function(id) {
+                const item = origGetItem.call(this, id);
+                if (item && !item.__agLabelHooked) {
+                    item.__agLabelHooked = true;
+                    const proto = Object.getPrototypeOf(item);
+                    const desc = Object.getOwnPropertyDescriptor(item, 'label') ||
+                                 (proto && Object.getOwnPropertyDescriptor(proto, 'label'));
+                    if (desc && typeof desc.set === 'function') {
+                        const origSet = desc.set;
+                        Object.defineProperty(item, 'label', {
+                            configurable: true,
+                            enumerable: desc.enumerable,
+                            get: desc.get,
+                            set(val) {
+                                const trans = typeof val === 'string' ? translateText(val) : val;
+                                origSet.call(this, trans);
+                            }
+                        });
+                    }
+                }
+                return item;
+            };
+        });
     }
 }
+    if (electron.MenuItem && electron.MenuItem.prototype) {
+        try {
+            const desc = Object.getOwnPropertyDescriptor(electron.MenuItem.prototype, 'label');
+            if (desc && typeof desc.set === 'function') {
+                const origSet = desc.set;
+                Object.defineProperty(electron.MenuItem.prototype, 'label', {
+                    configurable: true,
+                    enumerable: desc.enumerable,
+                    get: desc.get,
+                    set(val) {
+                        const trans = typeof val === 'string' ? translateText(val) : val;
+                        origSet.call(this, trans);
+                    }
+                });
+            }
+        } catch (_) {}
+    }
 
 // -------------------------------------------------------------
 // 2. Hook System Tray APIs (safe)

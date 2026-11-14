@@ -55,6 +55,10 @@ check('内核源文件恰含一个字典占位符与一个版本占位符', (ker
 check('源文件中不存在退格符（\\b 误写回归）', !rendererSrc.includes(String.fromCharCode(8)) && !coreSrc.includes(String.fromCharCode(8)) && !kernelSrc.includes(String.fromCharCode(8)));
 check('生成代码中 \b 不是退格符（动作白名单）', !js.includes(String.fromCharCode(8)));
 check('生成代码已注入引擎版本号', js.includes('window.__AG_I18N_VERSION__') && !js.includes('__AG_I18N_VERSION__\''));
+const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+check('严格自外向内铁律：渲染引擎源码不含 .closest( 调用', !/\.closest\s*\(/.test(stripComments(rendererSrc)));
+check('严格自外向内铁律：生成注入代码不含 .closest( 调用', !/\.closest\s*\(/.test(stripComments(js)));
+check('严格自外向内铁律：已彻底废弃 TreeWalker FILTER_REJECT', !/FILTER_REJECT/.test(stripComments(rendererSrc)));
 
 // ---------- 1. 生成代码语法 ----------
 console.log('\n[1] 生成代码语法检查');
@@ -87,10 +91,15 @@ async function runEngine(html, engineJs) {
 
 // 2.1 基础翻译 + 三级边界（禁区/流式区/交互控件）
 {
-  const dom = await runEngine('<main><div id="plain">Open</div><button id="btn">Save</button><div class="artifact-preview"><div class="artifact-code"><div class="monaco-editor" data-mode-id="javascript"><div class="lines-content"><div class="view-line"><span id="artCode">replace</span></div></div><div class="glyph-margin"><button id="artBtn" title="Add inline comment">+</button></div></div></div></div><div class="monaco-editor" data-mode-id="javascript"><div class="lines-content"><div class="view-line"><span id="tokenReplace">replace</span><span id="tokenOpen">open</span></div></div><div class="view-lines"><span id="code">Open</span><button id="editorBtn">Open</button></div><div class="glyph-margin"><button id="glyphBtn" title="Add inline comment">+</button><div id="glyphTip">Add inline comment</div></div></div><div class="prose"><span id="prose">Settings</span><button id="proseBtn">Save</button></div><div translate="no"><span id="tno">Open</span></div><svg><text id="svgtext">Open</text></svg><style id="instyle">.active { color: red }</style><p id="longp">Analyzing the spatial relationships observed in the original label compared to the current output</p><div class="editor-pane"><div id="err1">View could not be opened</div><div id="err2">Artifact not found</div></div><div class="step-item"><div id="tip">Open Diff</div></div></main>');
+  const dom = await runEngine('<main><div id="plain">Open</div><div id="plainLink">Link</div><div id="plainLinks">Links</div><div id="plainPasskeys">Passkeys</div><div id="plainHigh">High</div><div id="plainSortProjects">Sort Projects</div><button id="btn">Save</button><div class="artifact-preview"><div class="artifact-code"><div class="monaco-editor" data-mode-id="javascript"><div class="lines-content"><div class="view-line"><span id="artCode">replace</span></div></div><div class="glyph-margin"><button id="artBtn" title="Add inline comment">+</button></div></div></div></div><div class="monaco-editor" data-mode-id="javascript"><div class="lines-content"><div class="view-line"><span id="tokenReplace">replace</span><span id="tokenOpen">open</span></div></div><div class="view-lines"><span id="code">Open</span><button id="editorBtn">Open</button></div><div class="glyph-margin"><button id="glyphBtn" title="Add inline comment">+</button><div id="glyphTip">Add inline comment</div></div></div><div class="prose"><span id="prose">Settings</span><button id="proseBtn">Save</button></div><div translate="no"><span id="tno">Open</span></div><svg><text id="svgtext">Open</text></svg><style id="instyle">.active { color: red }</style><p id="longp">Analyzing the spatial relationships observed in the original label compared to the current output</p><div class="editor-pane"><div id="err1">View could not be opened</div><div id="err2">Artifact not found</div></div><div class="step-item"><div id="tip">Open Diff</div></div></main>');
   // $ 接收 CSS 选择器（'#id'），用 querySelector；此前误用 getElementById(id) 却传 '#id'，导致所有元素查不到
   const $ = sel => dom.window.document.querySelector(sel);
   check('普通文本 Open → 打开', $('#plain').textContent === '打开', JSON.stringify($('#plain').textContent));
+  check('普通文本 Link → 链接', $('#plainLink').textContent === '链接', JSON.stringify($('#plainLink').textContent));
+  check('普通文本 Links → 链接', $('#plainLinks').textContent === '链接', JSON.stringify($('#plainLinks').textContent));
+  check('普通文本 Passkeys → 通行密钥', $('#plainPasskeys').textContent === '通行密钥', JSON.stringify($('#plainPasskeys').textContent));
+  check('思考强度 High → 高', $('#plainHigh').textContent === '高', JSON.stringify($('#plainHigh').textContent));
+  check('项目排序 Sort Projects → 项目排序', $('#plainSortProjects').textContent === '项目排序', JSON.stringify($('#plainSortProjects').textContent));
   check('button 控件 Save → 保存', $('#btn').textContent === '保存', JSON.stringify($('#btn').textContent));
   check('交付件内部代码 replace 坚决熔断不篡改', $('#artCode').textContent === 'replace', JSON.stringify($('#artCode').textContent));
   check('交付件边距槽加号 title Add inline comment → 添加行内评论', $('#artBtn').getAttribute('title') === '添加行内评论', JSON.stringify($('#artBtn').getAttribute('title')));
@@ -109,21 +118,30 @@ async function runEngine(html, engineJs) {
   check('空状态 View could not be opened → 无法打开视图', $('#err1').textContent === '无法打开视图', JSON.stringify($('#err1').textContent));
   check('空状态 Artifact not found → 未找到交付件', $('#err2').textContent === '未找到交付件', JSON.stringify($('#err2').textContent));
   check('常规UI气泡 Open Diff → 打开差异对比', $('#tip').textContent === '打开差异对比', JSON.stringify($('#tip').textContent));
-  // 测试原生 setter 0 毫秒透明拦截
+  // 测试严格自外向内下原生 setter 0 毫秒透明拦截（已挂载态立即翻译；游离态不抢跑，入黑区 0 泄漏）
   const dynamicBtn = dom.window.document.createElement('button');
+  dom.window.document.body.appendChild(dynamicBtn);
   dynamicBtn.title = 'Add inline comment';
   check('原生 HTMLElement.prototype.title 动态赋值瞬间拦截', dynamicBtn.title === '添加行内评论', JSON.stringify(dynamicBtn.title));
   const dynamicInput = dom.window.document.createElement('input');
+  dom.window.document.body.appendChild(dynamicInput);
   dynamicInput.setAttribute('placeholder', 'Add inline comment');
   check('原生 setAttribute 动态赋值瞬间拦截', dynamicInput.getAttribute('placeholder') === '添加行内评论', JSON.stringify(dynamicInput.getAttribute('placeholder')));
+  const detachedBtn = dom.window.document.createElement('button');
+  detachedBtn.setAttribute('title', 'Open');
+  check('游离态 setAttribute 不抢跑翻译（防止先翻后插进禁区）', detachedBtn.getAttribute('title') === 'Open', JSON.stringify(detachedBtn.getAttribute('title')));
+  dom.window.document.querySelector('.prose').appendChild(detachedBtn);
+  await tick();
+  check('游离态随后挂载进禁区(.prose)保持原样 0 泄漏', detachedBtn.getAttribute('title') === 'Open', JSON.stringify(detachedBtn.getAttribute('title')));
   dom.window.close();
 }
 
 // 2.2 动态句式与唯一机制边界（动词步骤摘要的引擎整句支路已移除，字典+分片计数是唯一机制）
 {
   const cases = [
-    // 单节点整句不再由引擎翻译（避免与字典双重机制；官方 UI 实际按节点拆分渲染）
-    ['Explored 2 files', 'Explored 2 files'],
+    // 实机步骤汇总单节点整句翻译
+    ['Explored 2 files', '已探索 2 个文件'],
+    ['Explored 1 file', '已探索 1 个文件'],
     ['Analyzed 3 files', 'Analyzed 3 files'],
     ['Edited 1 file', 'Edited 1 file'],
     ['Created 2 folders', 'Created 2 folders'],
@@ -137,7 +155,7 @@ async function runEngine(html, engineJs) {
     ['Timed 3 seconds', '计时 3 秒'],
     ['Status: Fired', '状态：已触发'],
     ['The command exited with code 0. Output: True', '命令已退出，退出码 0。输出：True'],
-    ['Verify app.asar extraction finished', 'Verify app.asar extraction 已完成'],
+    ['Verify app.asar extraction finished', '验证 app.asar extraction 已完成'],
     ['Stage and commit all changes', '暂存并提交所有更改'],
     ['Push', '推送'],
     ['No remote configured', '未配置远程仓库'],
@@ -157,6 +175,14 @@ async function runEngine(html, engineJs) {
     ['5mo', '5个月前'],
     ['2 weeks ago', '2 周前'],
     ['1 minute ago', '1 分钟前'],
+    // 2.27.0 新增 WebAuthn 与 WSL 动态句式
+    ['Scan this QR code with the camera on the device that has your passkey for google.com', '使用拥有 google.com 通行密钥的设备相机扫描此二维码'],
+    ['Sign in to google.com', '登录到 google.com'],
+    ['Installing into Ubuntu…', '正在安装到 Ubuntu…'],
+    ['This location cannot be opened in WSL: C:\\Users\\geniu', '无法在 WSL 中打开此位置：C:\\Users\\geniu'],
+    ['Agent permissions preset selector, current: Turbo', '智能体权限预设选择器，当前：极速模式 (Turbo)'],
+    ['Reading dump_missing.js', '正在读取 dump_missing.js'],
+    ['Read package.json', '已读取 package.json'],
   ];
   const html = cases.map((c, i) => '<div id="dyn' + i + '">' + c[0].replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join('');
   const dom = await runEngine(html);
@@ -168,6 +194,8 @@ async function runEngine(html, engineJs) {
   const dom2 = await runEngine('<span id="v1">Explored </span><span id="v2">12 files</span>');
   check('拆分节点:动作词走字典', dom2.window.document.getElementById('v1').textContent === '已探索 ', JSON.stringify(dom2.window.document.getElementById('v1').textContent));
   check('拆分节点:计数走分片', dom2.window.document.getElementById('v2').textContent === '12 个文件', JSON.stringify(dom2.window.document.getElementById('v2').textContent));
+  const domTh = await runEngine('<span id="th1">Thinking for </span><span id="th2">12</span><span id="th3">s</span>');
+  check('拆分节点:Thinking for 走字典', domTh.window.document.getElementById('th1').textContent === '已深度思考 ', JSON.stringify(domTh.window.document.getElementById('th1').textContent));
   // 白名单 \b：仅保证步骤摘要不被误判为代码（整句支路已删，文本原样保留并进入漏译采集）
   const dom3 = await runEngine('<div id="wl">Explored foo.bar()</div>');
   const wl = dom3.window.document.getElementById('wl').textContent;
@@ -337,14 +365,14 @@ async function runEngine(html, engineJs) {
   dom.window.close();
 }
 
-// 2.11 用户内容整树隔离（用户消息容器与历史会话行）
+// 2.11 用户内容整树隔离（使用字典真词验证真正阻断，禁止用未收录词假通过）
 {
-  const dom = await runEngine('<div id="u"><div data-message-author="user"><p id="ua">Build failing</p><button id="ub">Retry</button></div><div data-turn-role="user"><p id="ut">Please fix the bug</p></div><div data-testid="conversation-item"><span id="ci">My Project Alpha</span><span id="ct">2 hours ago</span></div><div id="ok">Save</div></div>');
+  const dom = await runEngine('<div id="u"><div data-message-author="user"><p id="ua">Settings</p><button id="ub">Retry</button></div><div data-turn-role="user"><p id="ut">Save</p></div><div data-testid="conversation-row-sidebar"><div class="grow min-w-0"><span id="ci" class="truncate">Settings</span></div><span id="ct">2 hours ago</span></div><div id="ok">Save</div></div>');
   const doc = dom.window.document;
-  check('用户消息正文不翻译', doc.getElementById('ua').textContent === 'Build failing', JSON.stringify(doc.getElementById('ua').textContent));
+  check('用户消息正文不翻译（字典真词 Settings 保持原样）', doc.getElementById('ua').textContent === 'Settings', JSON.stringify(doc.getElementById('ua').textContent));
   check('用户消息容器内操作按钮正常翻译', doc.getElementById('ub').textContent === '重试', JSON.stringify(doc.getElementById('ub').textContent));
-  check('data-turn-role=user 内容不翻译', doc.getElementById('ut').textContent === 'Please fix the bug', JSON.stringify(doc.getElementById('ut').textContent));
-  check('会话行用户标题不翻译', doc.getElementById('ci').textContent === 'My Project Alpha', JSON.stringify(doc.getElementById('ci').textContent));
+  check('data-turn-role=user 内容不翻译（字典真词 Save 保持原样）', doc.getElementById('ut').textContent === 'Save', JSON.stringify(doc.getElementById('ut').textContent));
+  check('会话行用户标题不翻译（字典真词 Settings 保持原样）', doc.getElementById('ci').textContent === 'Settings', JSON.stringify(doc.getElementById('ci').textContent));
   check('禁区外常规 UI 不受影响', doc.getElementById('ok').textContent === '保存', JSON.stringify(doc.getElementById('ok').textContent));
   dom.window.close();
 }
@@ -363,6 +391,20 @@ async function runEngine(html, engineJs) {
   check('conversation-row-sidebar 内 truncate 标题不翻译', d.getElementById('ct').textContent === 'My English Title', JSON.stringify(d.getElementById('ct').textContent));
   check('行内时间元数据仍翻译', d.getElementById('ctime').textContent === '3 小时前', JSON.stringify(d.getElementById('ctime').textContent));
   check('常规 UI 不受影响', d.getElementById('ok').textContent === '保存', JSON.stringify(d.getElementById('ok').textContent));
+  dom.window.close();
+}
+
+// 2.13b 实机结构回归（CDP 取证）：分区头 H2/section-header 必翻，标题行 lifted-trigger/headerbtn 必挡
+{
+  const dom = await runEngine('<div data-testid="conversation-list-sidebar">'
+    + '<div data-testid="section-header"><div class="group/section-header"><h2><button><span id="hdr1">Projects</span></button></h2></div></div>'
+    + '<div data-testid="section-header"><div class=\"group/section-header\"><h2><button><span id="hdr2">Conversations</span></button></h2></div></div>'
+    + '<div data-testid="lifted-context-menu-trigger"><button class="group/headerbtn"><div><div><div><span id="ttl" class="truncate">Save</span></div></div></div></button></div>'
+    + '</div>');
+  const d = dom.window.document;
+  check('分区头 Projects 正常翻译', d.getElementById('hdr1').textContent === '项目列表', JSON.stringify(d.getElementById('hdr1').textContent));
+  check('分区头 Conversations 正常翻译', d.getElementById('hdr2').textContent === '会话列表', JSON.stringify(d.getElementById('hdr2').textContent));
+  check('标题行 truncate 在 lifted-trigger 内仍被隔离', d.getElementById('ttl').textContent === 'Save', JSON.stringify(d.getElementById('ttl').textContent));
   dom.window.close();
 }
 
@@ -430,7 +472,7 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
   const cases = [
     // 词锚定规则
     ['Refreshes in 45 minutes', '45 分钟后刷新'],
-    ['Learn more about inherit global', '了解更多关于 继承全局设置 (Inherit Global)'],
+    ['Learn more about inherit global', '了解更多关于 继承全局设置'],
     ['Learn more about zzqx', '了解更多关于 zzqx'],
     ['Timed 250ms', '计时 250 毫秒'],
     ['Timed 5 mins', '计时 5 分钟'],
@@ -454,6 +496,12 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
     ['Hide 2 breakdowns', '隐藏 2 个细目'],
     ['Rules: 1,200 tokens', '规则：1,200 tokens'],
     ['Skills: 800 tokens', '技能：800 tokens'],
+    ['Subagents: 67 tokens', '子智能体：67 tokens'],
+    ['94% left', '94% 剩余'],
+    ['100% left', '100% 剩余'],
+    ['5h limit', '5 小时配额限制'],
+    ['24h limit', '24 小时配额限制'],
+    ['Model unavailable, retrying in 2s (attempt 1/9)', '模型不可用，将在 2 秒后重试 (第 1/9 次尝试)'],
     ['Media (Yesterday 9:45 PM)', '媒体 (昨天 9:45 PM)'],
     ['Select model, current: zzqx', '选择模型，当前：zzqx'],
     ['Refresh MCP servers', '刷新 MCP 服务器'],
@@ -466,12 +514,22 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
     ['Thinking for 12s', '已思考 12 秒'],
     ['Running for 5m', '已运行 5 分钟'],
     ['Executing for 2h', '已执行 2 小时'],
+    ['Compacting', '正在压缩上下文'],
+    ['Compacting...', '正在压缩上下文...'],
+    ['Compacted', '已压缩上下文'],
+    ['Compacting (5s)', '压缩上下文中 (5 秒)'],
+    ['Compacted (12s)', '已压缩上下文 (12 秒)'],
+    ['Compacting for 5s', '已压缩上下文 5 秒'],
+    ['Compacted for 12s', '上下文已压缩 12 秒'],
     ['Thought for 12s', '思考了 12 秒'],
     ['Ran 3 commands', '已运行 3 条命令'],
     ['Running 3 commands', '正在运行 3 条命令'],
     ['Ran 3 files', '已执行 3 个文件'],
     ['Searched 10 results', '已搜索 10 个结果'],
     ['Searched 5 files, 2 folders', '已搜索 5 个文件、2 个文件夹'],
+    ['Searching web for Gemini computer use', '正在搜索网页：Gemini computer use'],
+    ['No more older messages, showing 10 of 20', '已无更早消息，显示第 10 条，共 20 条'],
+    ['Select project, current: antigravity_cn_test', '选择项目，当前：antigravity_cn_test'],
     ['Starting task deploy', '正在启动任务 deploy'],
     ['Sent input to task run-tests', '已向任务发送输入 run-tests'],
     ['Checked task build-site', '已检查任务 build-site'],
@@ -505,10 +563,147 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
     ['Enter scheduled task name...', '输入计划任务名称...'],
     ['Enter automation name...', '输入自动化名称...'],
     ['Enter a prompt for the agent to run...', '输入供智能体执行的提示词...'],
+    ['Trigger', '触发条件'],
+    ['Time Zone', '时区'],
+    ['Built-in Browser', '内置浏览器'],
+    ['External Browser', '外部浏览器'],
+    ['Open Links In', '打开链接于'],
+    ['Browser Subagent', '浏览器子智能体'],
+    ['Choose where links open by default when clicked.', '选择点击链接时默认打开的位置。'],
+    ['Configure link opening and built-in browser preferences.', '配置链接打开方式与内置浏览器偏好设置。'],
+    ['Search shortcuts', '搜索快捷键'],
+    ['Search shortcuts...', '搜索快捷键...'],
+    ['Cancel Sending Message', '取消发送消息'],
+    ['Conversation turns', '会话轮次'],
+    ['Move Conversation Down', '下移会话'],
+    ['Move Conversation Up', '上移会话'],
+    ['Marketplace notice', '应用市场通知'],
+    ['Sign in required', '需要登录'],
+    ['Starting terminal…', '正在启动终端…'],
+    ['This Computer', '本机'],
+    ['Background Commands', '后台命令'],
+    ['Local Checkout', '本地检出'],
+    ['Download image', '下载图片'],
+    ['Shortcut Ctrl+B for Toggle Sidebar', '切换侧边栏 (快捷键 Ctrl+B)'],
+    ['Shortcut Alt+Shift+↑ for Move Conversation Up', '上移会话 (快捷键 Alt+Shift+↑)'],
+    ['Turn 10 of 21', '第 10 / 21 轮'],
+    ['Go to turn 8 of 21', '跳转到第 8 / 21 轮'],
+    ['Still thinking, 16 seconds', '正在深入思考，已用时 16 秒'],
+    ['Editing README.md', '正在编辑 README.md'],
+    ['Analyzing sidebar.dart', '正在分析 sidebar.dart'],
+    ['Open image.png', '打开 image.png'],
+    ['Remove image.png', '移除 image.png'],
+    ['Connection is secure. View site information', '连接安全。查看网站信息'],
+    ['View site information', '查看网站信息'],
+    ['Full View', '完整视图'],
     // 通用规则（数字/符号/通配开头）与分派负例
     ['12 files', '12 个文件'],
     ['zzqx qwert asdf', 'zzqx qwert asdf'],
-    ['42', '42']
+    ['42', '42'],
+    ['single edit', '单次修改'],
+    ['(single edit)', '(单次修改)'],
+    ['GEMINI.md (single edit)', 'GEMINI.md (单次修改)'],
+    ['all agent edits', '所有智能体修改'],
+    ['(all agent edits)', '(所有智能体修改)'],
+    ['README.md (all agent edits)', 'README.md (所有智能体修改)'],
+    ['Close GEMINI.md (single edit)', '关闭 GEMINI.md (单次修改)'],
+    ['Explored 1 search, ran 1 command', '已探索 1 次搜索，已执行 1 个命令'],
+    ['Explored 2 files, 22 searches, ran 1 command', '已探索 2 个文件、22 次搜索，已执行 1 个命令'],
+    ['Explored 2 searches', '已探索 2 次搜索'],
+    ['Explored 4 files, 11 searches', '已探索 4 个文件、11 次搜索'],
+    ['Ran node "test.js"', '已执行 node "test.js"'],
+    ['Running node "test.js"', '正在执行 node "test.js"'],
+    ['Running python "script.py"', '正在执行 python "script.py"'],
+    ['Running powershell -Command "dir"', '正在执行 powershell -Command "dir"'],
+    ['Running command: npm test', '正在执行命令：npm test'],
+    ['Running script: "test.js"', '正在执行脚本："test.js"'],
+    ['Running script "test.js"', '正在执行脚本 "test.js"'],
+    ['Running script', '正在运行脚本'],
+    ['Running script...', '正在运行脚本...'],
+    ['Running test script', '正在运行测试脚本'],
+    ['Running build script', '正在运行构建脚本'],
+    ['Running tests', '正在运行测试'],
+    ['Running unit tests', '正在运行单元测试'],
+    ['Running task task-123', '正在执行任务 任务 123'],
+    ['Ran script: "test.js"', '已执行脚本："test.js"'],
+    ['Ran script "test.js"', '已执行脚本 "test.js"'],
+    ['Ran build script', '已运行构建脚本'],
+    ['Ran unit tests', '已运行单元测试'],
+    ['Check Classes, Software, Browser Extensions in Registry finished', '已完成注册表中的类关联项、软件项、浏览器扩展检查'],
+    ['Task id "fe2647ca-56aa-4ebb-ad84-4e94b17aa8b8/task-26" finished with result:', '任务 "fe2647ca-56aa-4ebb-ad84-4e94b17aa8b8/task-26" 执行完成，返回结果如下：'],
+    ['Task id "task-42" finished with error:', '任务 "task-42" 执行失败，错误信息如下：'],
+    ['Run npm test with new tests finished', '运行 npm test with new tests 已完成'],
+    ['Verify ESLint passes finished', '验证 ESLint 检查通过 已完成'],
+    ['10 seconds', '10 秒'],
+    ['5 seconds', '5 秒'],
+    ['Wait for test completion: Timer has expired', '等待测试完成：定时器已到期'],
+    ['Timer has expired', '定时器已到期'],
+    ['Resets in 6d 12h', '6天 12小时后重置'],
+    ['Resets in 2h 54m', '2小时 54分钟后重置'],
+    ['Resets in <1m', '不到 1 分钟后重置'],
+    ['Hide Whitespace Changes', '隐藏空白字符变动'],
+    ['Show Whitespace Changes', '显示空白字符变动'],
+    ['Amend', '修补提交 (Amend)'],
+    ['No commits to push', '没有需要推送的提交'],
+    ['Display', '显示'],
+    ['Branch', '分支'],
+    ['Decorations', '修饰信息'],
+    ['Explored 2 tasks', '已探索 2 个任务'],
+    ['Exploring 1 file, running 3 commands', '正在探索 1 个文件，正在执行 3 个命令'],
+    ['Exploring file', '正在探索文件'],
+    ['Explored files', '已探索文件'],
+    ['Exploring files, running commands, editing artifact', '正在探索文件，正在执行命令，正在编辑交付件'],
+    ['Explored files, ran commands, edited files', '已探索文件，已执行命令，已编辑文件'],
+    ['Checked task', '已检查任务'],
+    ['Killed task', '已终止任务'],
+    ['This folder belongs to the WSL distro "Ubuntu", but this window is connected to "Debian".', '此文件夹属于 WSL 发行版 "Ubuntu"，但当前窗口已连接至 "Debian"。'],
+    ['This location cannot be opened in WSL: C:\\invalid\\path', '无法在 WSL 中打开此位置：C:\\invalid\\path'],
+    ['Installing into Ubuntu…', '正在安装到 Ubuntu…'],
+    ['Setting up WSL: Ubuntu', '正在配置 WSL：Ubuntu'],
+    ['Connect to WSL', '连接到 WSL'],
+    ['Reopen Locally', '在本地重新打开'],
+    ['Downloading the Antigravity binary…', '正在下载 Antigravity 二进制程序…'],
+    ['Folder is on the Windows filesystem', '文件夹位于 Windows 文件系统'],
+    ['WSL distro not found', '未找到 WSL 发行版'],
+    ['WSL setup failed', 'WSL 配置失败'],
+    ['Antigravity opened on Windows instead.', 'Antigravity 已改为在 Windows 本地打开。'],
+    ['The WSL distro "Ubuntu" is no longer installed.', 'WSL 发行版 "Ubuntu" 已不再安装在系统中。'],
+    ['Antigravity has been redesigned to put agents first with new capabilities. If you\'d still like a code editor, you can download it as a separate app named', 'Antigravity 迎来了全新升级，以智能体驱动为核心并赋予了更强大的开发能力。若您仍需要传统的代码编辑器，可单独下载名为'],
+    ['Archived Only', '仅显示已归档'],
+    ['Mark 1 conversation as read', '将 1 个会话标记为已读'],
+    ['Mark all 5 conversations as read', '将全部 5 个会话标记为已读'],
+    ['Are you sure you want to mark all 5 conversations as read? This action cannot be undone.', '确定将全部 5 个会话标记为已读吗？此操作无法撤销。'],
+    ['Workspace', '工作区'],
+    ['Address bar', '地址栏'],
+    ['Conversation Telemetry', '会话遥测'],
+    ['Web search opencode go api', '网络搜索 opencode go api'],
+    ['Web search: claude desktop custom api', '网络搜索：claude desktop custom api'],
+    ['Web searching opencode endpoint', '正在网络搜索 opencode endpoint'],
+    ['Worked for 5s', '已工作 5 秒'],
+    ['Worked for 3m', '已工作 3 分钟'],
+    ['2 files changed', '2 个文件已改动'],
+    ['Failed to install the server into WSL distro "Ubuntu":\nnetwork error', '无法将服务端安装到 WSL 发行版 "Ubuntu"：\nnetwork error'],
+    ['No plugins available', '暂无可用插件'],
+    // v44.9.1 新增动态规则
+    ['Waiting for command completion (up to 5 seconds)', '等待命令执行完成 (最多 5 秒)'],
+    ['Compacting · 1m 22s', '压缩上下文中 · 1 分钟 22 秒'],
+    ['Compacted · 5s', '已压缩上下文 · 5 秒'],
+    ['5745 lines added, 2964 lines removed', '新增 5745 行、删除 2964 行'],
+    ['Explored 12 lines', '已探索 12 行'],
+    ['Reading version', '正在读取 version'],
+    ['Read Makefile', '已读取 Makefile'],
+    ['Editing Dockerfile', '正在编辑 Dockerfile'],
+    ['Analyzing version', '正在分析 version'],
+    ['Add shortcut for Toggle Side Panel', '为“切换侧边面板”添加快捷键'],
+    ['Remove shortcut Ctrl+Shift+B for Toggle Side Panel', '移除快捷键 Ctrl+Shift+B (切换侧边面板)'],
+    ['Where the agent runs, current: This Computer', '代理运行位置，当前：本机'],
+    ['Forked from my-chat', '派生自 my-chat'],
+    ['Hey Hao, what should we build today?', '你好，Hao，今天想构建什么？'],
+    ['Hey there, what should we build today?', '你好，今天想构建什么？'],
+    ['Welcome back, Hao. Where should we pick up?', '欢迎回来，Hao。我们从哪里继续？'],
+    ["Good to see you. What's next?", '很高兴再次见到你。接下来做什么？'],
+    ['Claude Opus 5.5 Weekly Limit', 'Claude Opus 5.5 每周限额'],
+    ['3h limit', '3 小时配额限制']
   ];
   const html = cases.map((c, i) => '<div id="dr' + i + '">' + c[0].replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join('');
   const dom = await runEngine(html);
@@ -518,21 +713,150 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
   });
   dom.window.close();
 
+  // 差异源标签组件汉化验证
+  const domDiff = await runEngine('<span data-testid="diff-source-label">(<span>single edit</span>)</span><div class="whitespace-nowrap italic" title="GEMINI.md (single edit)">GEMINI.md (single edit)</div>');
+  check('diff-source-label 差异源标签汉化', domDiff.window.document.querySelector('[data-testid="diff-source-label"]').textContent === '(单次修改)');
+  check('tab title 标签页标题差异源汉化', domDiff.window.document.querySelector('div.whitespace-nowrap.italic').textContent === 'GEMINI.md (单次修改)');
+  check('tab title 属性差异源汉化', domDiff.window.document.querySelector('div.whitespace-nowrap.italic').getAttribute('title') === 'GEMINI.md (单次修改)');
+  domDiff.window.close();
+
   // 'to' 节点按父级上下文翻译（pattern：node.parentElement 依赖分支，父元素自身须含 git 上下文词）
   const domTo = await runEngine('<div id="tohost">Commit 5 file changes <span id="tox">to<b>master</b></span></div>');
   check('独立 to 节点按父级 git 上下文译为 至', domTo.window.document.getElementById('tox').textContent === '至master', JSON.stringify(domTo.window.document.getElementById('tox').textContent));
   domTo.window.close();
 }
 
+// 2.18 字典精确命中前置：代码样字典键在文本节点路径激活（历史死词条复活）；
+//      非字典代码样与大小写变体仍坚决熔断（大小写回退留在代码守卫之后）
+{
+  const dom = await runEngine('<div id="cd1">/browser</div><div id="cd2">deletions(-)</div><div id="cd3">insertions(+)</div><div id="cd4">main.js</div><div id="cd5">/BROWSER</div><div id="cd6">Save</div>');
+  const d = dom.window.document;
+  check('代码样字典键激活: /browser → /browser (网页浏览)', d.getElementById('cd1').textContent === '/browser (网页浏览)', JSON.stringify(d.getElementById('cd1').textContent));
+  check('代码样字典键激活: deletions(-) → 处删除(-)', d.getElementById('cd2').textContent === '处删除(-)', JSON.stringify(d.getElementById('cd2').textContent));
+  check('代码样字典键激活: insertions(+) → 处新增(+)', d.getElementById('cd3').textContent === '处新增(+)', JSON.stringify(d.getElementById('cd3').textContent));
+  check('非字典代码样 main.js 坚决熔断', d.getElementById('cd4').textContent === 'main.js', JSON.stringify(d.getElementById('cd4').textContent));
+  check('大小写变体仍在代码守卫之后（/BROWSER 不激活）', d.getElementById('cd5').textContent === '/BROWSER', JSON.stringify(d.getElementById('cd5').textContent));
+  check('常规字典键不受前置影响', d.getElementById('cd6').textContent === '保存', JSON.stringify(d.getElementById('cd6').textContent));
+  dom.window.close();
+}
+
+// 2.19 observer 属性变更路径：属性赋值（不经 setAttribute 拦截器）触发变更记录，只翻译被变更的属性
+{
+  const dom = await runEngine('<div id="op"><input id="opi" placeholder="Open" aria-label="Open"></div>');
+  const d = dom.window.document;
+  const inp = d.getElementById('opi');
+  check('初始扫描属性翻译正常', inp.getAttribute('placeholder') === '打开' && inp.getAttribute('aria-label') === '打开',
+    JSON.stringify([inp.getAttribute('placeholder'), inp.getAttribute('aria-label')]));
+  inp.placeholder = 'Settings';
+  await tick();
+  check('属性赋值经 observer 精准翻译被变更属性', inp.getAttribute('placeholder') === '设置', JSON.stringify(inp.getAttribute('placeholder')));
+  check('未变更属性不受影响', inp.getAttribute('aria-label') === '打开', JSON.stringify(inp.getAttribute('aria-label')));
+  dom.window.close();
+
+  // 禁区输入框：observer 属性变更路径同样坚决熔断
+  const dom2 = await runEngine('<div class="prose"><input id="zpi" placeholder="Open"></div>');
+  const zp = dom2.window.document.getElementById('zpi');
+  zp.placeholder = 'Settings';
+  await tick();
+  check('禁区内输入框属性变更坚决熔断（observer 路径）', zp.getAttribute('placeholder') === 'Settings', JSON.stringify(zp.getAttribute('placeholder')));
+  dom2.window.close();
+}
+
+// 2.20 v44.9.1 实机 DOM 层次与严格自外向内熔断回归
+console.log('\n[2.20] v44.9.1 DOM 层次与严格自外向内熔断');
+{
+  const html = [
+    '<div id="v44">',
+    // AI 回答与思维链边界：外壳按钮/sr-only 标题必翻，Markdown / cursor-edit / preview 内部全切
+    '  <div data-testid="agent-response">',
+    '    <h6 id="ag-sr" class="sr-only">Agent working</h6>',
+    '    <button id="th-btn" data-testid="thinking-collapsible-trigger">Thought for 12s</button>',
+    '    <div class="cursor-edit"><button id="ce-btn">Open</button><span id="ce-txt">Settings</span></div>',
+    '    <div data-markdown-root="true"><button id="md-btn">Save</button><div data-testid="markdown-code-block-preview"><span id="md-prev">Open</span></div></div>',
+    '    <button id="wf-btn" data-testid="worked-for-collapsible">Worked for 5s</button>',
+    '  </div>',
+    // 用户消息与操作栏边界
+    '  <h5 id="u-sr" class="sr-only">You said</h5>',
+    '  <div data-testid="user-message-bubble"><span id="ub-txt">Settings</span><div data-testid="user-message-content"><span id="uc-txt">Save</span></div></div>',
+    '  <div data-testid="user-message-actions"><button id="ua-retry">Retry</button></div>',
+    '  <div data-testid="side-question-followup-user"><span id="sq-txt">Open</span></div>',
+    '  <div data-testid="comment-card-text"><span id="cc-txt">Settings</span></div>',
+    '  <div data-testid="breadcrumb-segment"><span id="bc-txt">Open</span></div>',
+    // 侧栏会话行、项目头、悬浮卡、文件树
+    '  <div data-testid="conversation-row-sidebar">',
+    '    <a id="row-a" aria-label="Settings"><div class="grow min-w-0"><span id="row-title">Save</span></div></a>',
+    '    <input id="row-edit" data-testid="inline-edit-input" placeholder="Settings">',
+    '    <div class="shrink-0"><button id="row-del">Delete</button><span id="row-time">3h</span></div>',
+    '  </div>',
+    '  <button data-testid="project-header"><span id="ph-name" class="truncate">Save</span></button>',
+    '  <div data-hover-card-popup="true"><div id="hc-title" class="line-clamp-3">Settings</div><span id="hc-fork">Forked from my-chat</span></div>',
+    '  <div data-testid="tab-file-tree-sidebar"><span id="ft-hdr">Workspace</span><input id="ft-in" placeholder="Search"><div role="tree"><span id="ft-node">Settings</span></div></div>',
+    // Diff 行内容与评论按钮共存、命令终端输出与标签页共存
+    '  <div class="code-line"><span id="ln-num" class="line-number">12</span><span id="ln-code" class="line-content">Settings</span><button id="ln-cmt" title="Add inline comment">+</button></div>',
+    '  <div data-testid="run-command-1"><div id="rc-tabs" role="tablist"><button id="rc-tab" role="tab">Output</button></div><pre id="rc-pre"><span id="rc-out">Save</span></pre></div>',
+    '  <div class="group/terminal-card"><div class="border-b font-mono"><span id="tc-cwd">…\\repo</span><span id="tc-cmd">run</span><span id="tc-arg">open</span></div><div class="group-hover/terminal-card"><button id="tc-copy">Copy</button></div><pre id="tc-pre">Save</pre></div>',
+    '</div>'
+  ].join('');
+  const dom = await runEngine(html);
+  const d = dom.window.document;
+  const $ = id => d.getElementById(id);
+
+  check('agent-response 外层 sr-only 标题翻译', $('ag-sr').textContent === '智能体处理中', $('ag-sr').textContent);
+  check('thinking-collapsible-trigger 按钮翻译', $('th-btn').textContent === '思考了 12 秒', $('th-btn').textContent);
+  check('.cursor-edit 内部整树切割（连 button 都保留原样）', $('ce-btn').textContent === 'Open' && $('ce-txt').textContent === 'Settings');
+  check('[data-markdown-root] 与 code-block-preview 整树切割', $('md-btn').textContent === 'Save' && $('md-prev').textContent === 'Open');
+  check('worked-for-collapsible 按钮翻译', $('wf-btn').textContent === '已工作 5 秒', $('wf-btn').textContent);
+
+  check('user-message 外层 You said 翻译', $('u-sr').textContent === '你说', $('u-sr').textContent);
+  check('user-message-bubble / user-message-content 整树切割', $('ub-txt').textContent === 'Settings' && $('uc-txt').textContent === 'Save');
+  check('user-message-actions 操作栏正常翻译', $('ua-retry').textContent === '重试', $('ua-retry').textContent);
+  check('side-question-followup-user / comment-card-text / breadcrumb-segment 全切', $('sq-txt').textContent === 'Open' && $('cc-txt').textContent === 'Settings' && $('bc-txt').textContent === 'Open');
+
+  check('conversation-row <a> 属性与 .grow.min-w-0 全切', $('row-a').getAttribute('aria-label') === 'Settings' && $('row-title').textContent === 'Save');
+  check('conversation-row 重命名输入框 inline-edit-input 属性切割', $('row-edit').getAttribute('placeholder') === 'Settings');
+  check('conversation-row 右侧 .shrink-0 按钮与时间仍翻译', $('row-del').textContent === '删除' && $('row-time').textContent === '3小时前');
+  check('project-header 内 truncate 项目名不翻译', $('ph-name').textContent === 'Save');
+  check('hover-card-popup 标题不翻译，下方派生状态翻译', $('hc-title').textContent === 'Settings' && $('hc-fork').textContent === '派生自 my-chat');
+  check('tab-file-tree-sidebar 头部 Workspace 与筛选框翻译，[role=tree] 全切', $('ft-hdr').textContent === '工作区' && $('ft-in').getAttribute('placeholder') === '搜索' && $('ft-node').textContent === 'Settings');
+
+  check('Diff .line-content 切割，同行行内评论按钮 title 正常翻译', $('ln-code').textContent === 'Settings' && $('ln-cmt').getAttribute('title') === '添加行内评论');
+  check('run-command 外侧 Output tab 翻译，<pre> 内命令输出全切', $('rc-tab').textContent === '输出' && $('rc-out').textContent === 'Save');
+  check('terminal-card .font-mono 命令头与 cwd 全切，操作按钮 Copy 正常翻译', $('tc-cmd').textContent === 'run' && $('tc-arg').textContent === 'open' && $('tc-copy').textContent === '复制' && $('tc-pre').textContent === 'Save');
+
+  // 动态路径：直接向黑区容器内挂载新节点、调用 setAttribute / title 属性赋值
+  const dynInMd = d.createElement('span');
+  dynInMd.textContent = 'Save';
+  dynInMd.setAttribute('title', 'Open');
+  d.querySelector('[data-markdown-root]').appendChild(dynInMd);
+  await tick();
+  check('动态追加进 [data-markdown-root] 的节点（text + title）0 泄漏', dynInMd.textContent === 'Save' && dynInMd.getAttribute('title') === 'Open');
+  dynInMd.setAttribute('title', 'Settings');
+  dynInMd.title = 'Delete';
+  check('对 [data-markdown-root] 内部节点直接 setAttribute / title 赋值仍被根到叶校验拦截', dynInMd.getAttribute('title') === 'Delete');
+
+  // 动态追加进普通区（游离态预置英文，挂入安全区后自动完整补翻）
+  const dynSafe = d.createElement('div');
+  dynSafe.setAttribute('title', 'Save');
+  dynSafe.innerHTML = '<button>Open</button>';
+  d.getElementById('v44').appendChild(dynSafe);
+  await tick();
+  check('游离预设元素挂入安全区后自顶向下完整补翻（属性+文本）', dynSafe.getAttribute('title') === '保存' && dynSafe.firstChild.textContent === '打开');
+  dom.window.close();
+}
+
 // ---------- 3. 主进程 core 行为（vm + electron 桩） ----------
 console.log('\n[3] 主进程 core 行为（electron 桩）');
 {
   const hook = { trayTip: null, dialogOpts: null, errBox: null, appMenu: null };
+  function FakeMenu() {}
+  FakeMenu.prototype = {
+    get items() { return this._items || []; }
+  };
+  FakeMenu.setApplicationMenu = function (menu) { hook.appMenu = menu; };
+  FakeMenu.buildFromTemplate = function (template) { return { items: template.map(t => Object.assign({}, t)) }; };
+
   const fakeElectron = {
-    Menu: {
-      setApplicationMenu: function (menu) { hook.appMenu = menu; },
-      buildFromTemplate: function (template) { return { items: template.map(t => Object.assign({}, t)) }; }
-    },
+    Menu: FakeMenu,
     Tray: function Tray() {},
     dialog: {
       showMessageBox: function (opts) { hook.dialogOpts = opts; },
@@ -579,15 +903,29 @@ console.log('\n[3] 主进程 core 行为（electron 桩）');
   fakeElectron.dialog.showErrorBox('New chat — Antigravity', 'Settings - Antigravity');
   check('core 复合标题分段（全角破折号，经共享内核）', hook.errBox[0] === '新会话 — Antigravity', JSON.stringify(hook.errBox[0]));
   check('core 复合标题分段（半角连字符，经共享内核）', hook.errBox[1] === '设置 - Antigravity', JSON.stringify(hook.errBox[1]));
+  fakeElectron.dialog.showErrorBox('New chat — Antigravity (WSL: Ubuntu)', 'Antigravity (WSL: Ubuntu)');
+  check('core WSL 窗口标题后缀保留与复合翻译 (New chat — Antigravity (WSL: Ubuntu))', hook.errBox[0] === '新会话 — Antigravity (WSL: Ubuntu)', JSON.stringify(hook.errBox[0]));
+  check('core WSL 独立窗口标题保留 (Antigravity (WSL: Ubuntu))', hook.errBox[1] === 'Antigravity (WSL: Ubuntu)', JSON.stringify(hook.errBox[1]));
   check('core 内核版本号已注入', core.includes('AG_I18N_VERSION') && !core.includes("'__AG_I18N_VERSION__'"));
 
   check('core 含 showErrorBox hook', core.includes('showErrorBox'));
   check('core 含 Menu.prototype.popup hook', core.includes('popup'));
+  check('core 含 Menu.prototype.getMenuItemById hook', core.includes("Menu.prototype, 'getMenuItemById'"));
+  check('core 含 MenuItem.prototype.label hook', core.includes("MenuItem.prototype, 'label'"));
   check('core 含 BrowserWindow.setTitle hook', core.includes("BrowserWindow.prototype, 'setTitle'"));
   check('core 含窗口标题复合分段', core.includes('translateCompoundTitle'));
   check('core 含 updateActions 同步', core.includes('syncUpdaterActions') && core.includes("require('./updater')"));
   check('core 含 Notification hook', core.includes('HanhuaNotification') && core.includes('electron.Notification'));
   check('渲染引擎 nowrap 注入仅限控件（不再强制 width）', !js.includes("min-width', 'fit-content"));
+
+  const appMenuInst = new FakeMenu();
+  appMenuInst._items = [
+    { label: '&File', submenu: { items: [{ label: 'New Window' }] } }
+  ];
+  fakeElectron.Menu.setApplicationMenu(appMenuInst);
+  check('setApplicationMenu 汉化菜单项', appMenuInst.items[0].label === '文件(&F)');
+  const foundFile = appMenuInst.items.find(item => item.label === 'File');
+  check('Menu.prototype.items.find 原始标签回放断言支持（WSL 寻址兼容）', !!foundFile && foundFile.label === '文件(&F)');
 }
 
 // ---------- 4. asar 头解析 ----------
@@ -694,10 +1032,16 @@ console.log('\n[7.5] 品牌模式运行期（hidden 空译值全链路）');
   check('hidden：非品牌文本翻译不受影响', d.getElementById('hb2').textContent === '保存', JSON.stringify(d.getElementById('hb2').textContent));
   check('hidden：品牌 placeholder 属性译为空串', d.getElementById('hb3').getAttribute('placeholder') === '', JSON.stringify(d.getElementById('hb3').getAttribute('placeholder')));
   check('hidden：非品牌 title 属性正常翻译', d.getElementById('hb3').getAttribute('title') === '打开', JSON.stringify(d.getElementById('hb3').getAttribute('title')));
-  // setAttribute 拦截器路径
+  // setAttribute 拦截器路径：已挂载态瞬间拦截；游离态挂入后由顶层扫描兜底
   const dynBtn = d.createElement('button');
+  d.body.appendChild(dynBtn);
   dynBtn.setAttribute('title', 'Antigravity');
   check('hidden：setAttribute 拦截器路径品牌译为空串', dynBtn.getAttribute('title') === '', JSON.stringify(dynBtn.getAttribute('title')));
+  const dynDetached = d.createElement('button');
+  dynDetached.setAttribute('title', 'Antigravity');
+  d.body.appendChild(dynDetached);
+  await tick();
+  check('hidden：游离预设品牌属性挂载后经顶层扫描译为空串', dynDetached.getAttribute('title') === '', JSON.stringify(dynDetached.getAttribute('title')));
   // 动态新增文本节点（observer 路径）
   const late = d.createElement('div');
   late.textContent = 'Antigravity';

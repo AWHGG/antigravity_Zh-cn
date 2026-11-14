@@ -362,16 +362,17 @@ function runCommandSync(cmd) {
 }
 
 // asar 打包与解包执行器：优先调用本地 node_modules/.bin/asar，缺失时回退 npx @electron/asar
-function runAsar(action, src, dst) {
+function runAsar(action, src, dst, extraArgs = '') {
     let res = null;
+    const argsStr = extraArgs ? ` ${extraArgs}` : '';
     try {
         const localAsar = path.join(__dirname, 'node_modules', '.bin', process.platform === 'win32' ? 'asar.cmd' : 'asar');
         if (fs.existsSync(localAsar)) {
-            res = runCommandSync(`"${localAsar}" ${action} "${src}" "${dst}"`);
+            res = runCommandSync(`"${localAsar}" ${action} "${src}" "${dst}"${argsStr}`);
         }
     } catch (_) {}
     if (!res || !res.success) {
-        res = runCommandSync(`npx -y @electron/asar ${action} "${src}" "${dst}"`);
+        res = runCommandSync(`npx -y @electron/asar ${action} "${src}" "${dst}"${argsStr}`);
     }
     return res;
 }
@@ -536,6 +537,18 @@ function install20(resourcesDir) {
         console.warn(`[警告] 未找到 dist/preload.js，将仅依赖 executeJavaScript 注入（页面渲染初期可能出现英文闪烁）。`);
     }
 
+    // 6.2 注入 ideInstall/wizardPreload.js (用于 IDE 安装向导窗口零闪烁即时汉化)
+    const wizardPreloadPath = path.join(tempDir, "dist", "ideInstall", "wizardPreload.js");
+    if (fs.existsSync(wizardPreloadPath)) {
+        console.log(`[修改] 正在向 wizardPreload.js 注入渲染层即时汉化引擎...`);
+        let wizardContent = fs.readFileSync(wizardPreloadPath, 'utf-8');
+        const cleanedWizardContent = cleanJsContent(wizardContent);
+        const wizardTranslationJs = generateJs(fullDict);
+        const newWizardContent = cleanedWizardContent + "\n" + wizardTranslationJs;
+        fs.writeFileSync(wizardPreloadPath, newWizardContent, 'utf-8');
+        console.log(`[修改] wizardPreload.js 注入成功！`);
+    }
+
     // 7. 清理可能遗留的历史多点补丁
     const legacyFiles = [
         { path: path.join(tempDir, "dist", "menu.js"), cleaner: cleanMenuJsContent },
@@ -553,7 +566,8 @@ function install20(resourcesDir) {
 
     // 8. 重新打包
     console.log(`[打包] 正在将修改后的内容打包回 app.asar...`);
-    const packRes = runAsar('pack', tempDir, asarPath);
+    const unpackArg = '--unpack "{**/node_modules/chrome-devtools-mcp/**,**/*.node}"';
+    const packRes = runAsar('pack', tempDir, asarPath, unpackArg);
     if (!packRes || !packRes.success) {
         console.error(`[错误] 打包失败。`);
         console.error(`详情: ${packRes ? packRes.stderr : ''}\n${packRes ? packRes.stdout : ''}`);
@@ -645,7 +659,20 @@ function main() {
 
     const args = process.argv.slice(2);
     for (let i = 0; i < args.length; i++) {
-        if (args[i] === '--huifu') {
+        if (args[i] === '--help' || args[i] === '-h') {
+            console.log(`
+Antigravity 中文汉化引擎 CLI 用法:
+  node localization_engine.js [选项]
+
+选项:
+  --no-kill            静默打包更新 app.asar，不强制终止当前正在运行的客户端进程
+  --huifu              卸载汉化，恢复官方原版 app.asar
+  --install-dir <path> 手动指定 Antigravity 安装目录或 app.asar 路径
+  --brand-title <mode> 品牌标题模式：english（默认）| hidden | translated
+  --help, -h           显示此帮助信息
+`.trim());
+            return;
+        } else if (args[i] === '--huifu') {
             huifu = true;
         } else if (args[i] === '--install-dir') {
             manualDir = args[i + 1] || "";
@@ -701,8 +728,8 @@ function main() {
         success = install20(resourcesDir);
     }
 
-    // 5. 校验通过且原来客户端在运行，则自动重新启动客户端
-    if (success && wasAppRunning) {
+    // 5. 校验通过且原来客户端在运行且未禁用终止，则自动重新启动客户端
+    if (success && wasAppRunning && !noKill) {
         console.log("\n[启动] 检测到安装前反重力客户端处于开启状态，正在重新启动客户端...");
         try {
             const exePath = path.join(installDir, 'Antigravity.exe');

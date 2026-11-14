@@ -18,7 +18,9 @@ const keys = [
   'Binary not found', 'Startup failed', 'No agents running', 'Docs', 'Check for Updates',
   'Restart to Update', 'Checking for Updates...', 'Downloading Update...', 'New Window', 'Quit',
   'Cancel', 'There may be agents or background tasks running.',
-  'No items found', 'Confirm'
+  'No items found', 'Confirm',
+  'WSL distro not found', 'WSL setup failed', 'Cannot open folder', 'Folder is on the Windows filesystem',
+  'Connect to WSL', 'Reopen Locally', 'Choose a Passkey', 'Select a passkey account to continue:', 'Open workspaces'
 ];
 let missing = 0;
 for (const k of keys) {

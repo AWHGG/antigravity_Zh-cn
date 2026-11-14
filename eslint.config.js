@@ -24,6 +24,7 @@ module.exports = [
                 AG_I18N_VERSION: 'readonly',
                 norm: 'readonly',
                 lookup: 'readonly',
+                lookupExact: 'readonly',
                 translateString: 'readonly',
                 translateWithShortcut: 'readonly',
                 translateDynamicText: 'readonly',
@@ -34,7 +35,7 @@ module.exports = [
         rules: {
             // 拦截器与防御式代码大量使用空 catch（失败即静默降级），按需放宽
             'no-empty': ['error', { allowEmptyCatch: true }],
-            'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }]
+            'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^(AG_I18N_VERSION|lookupExact|isCodeLikeText|translateCompoundTitle)$' }]
         }
     },
     {

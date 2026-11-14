@@ -43,25 +43,27 @@ flowchart TD
         E --> F[启动 MutationObserver 监听]
     end
 
-    subgraph 子树扫描阶段 ["2. 全量子树扫描 (TreeWalker Pipeline)"]
-        F --> G[translateSubtree 全量扫描]
-        G --> H{节点类型判断}
-        H -->|元素节点| I{命中 BLOCKED_TAGS 或 ALL_BLOCKED_SELECTOR?}
-        I -->|是| J[NodeFilter.FILTER_REJECT<br/>整树阻断跳过]
-        I -->|否| K[translateElementAttrs 翻译属性<br/>NodeFilter.FILTER_SKIP 继续下探]
-        H -->|文本节点| N[NodeFilter.FILTER_ACCEPT<br/>送入单节点翻译流]
+    subgraph 子树扫描阶段 ["2. 严格自外向内整树扫描 (Strict Top-Down Traversal)"]
+        F --> G[walkTopDown 从根逐层向下扫描]
+        G --> H{当前元素命中硬熔断 / 下推作用域禁区?}
+        H -->|是| J[整体切割阻断<br/>不再探索任何子元素]
+        H -->|否| K[translateElementAttrs 翻译属性<br/>deriveChildScope 向子节点下推作用域]
+        K -->|向下遍历子元素| H
+        K -->|遇文本节点| N[送入单节点翻译流]
     end
 
     subgraph 节点翻译阶段 ["3. 单文本节点翻译决策流 (Decision Pipeline)"]
         N --> O[WeakMap 缓存对比与前置门禁]
-        O --> P{是否命中物理特征与代码调用?}
+        O --> O2{字典精确命中?}
+        O2 -->|O(1) 命中| W[首尾空格保真 + 置位 isMutating 回填 DOM]
+        O2 -->|未命中| P{是否命中物理特征与代码调用?}
         P -->|URL / 路径 / 扩展名 / UUID / 代码调用| Q[保持原样阻断]
         P -->|否或命中动作词白名单| R[translateString 多级匹配]
         R --> S[① 快捷键与括号剥离 translateWithShortcut]
         S --> T[② 精确字典查表 lookup]
         T --> U[③ 小写字典回退 lowerMap]
         U --> V[④ 动态句式分片解析 translateDynamicText]
-        V --> W[首尾空格保真 + 置位 isMutating 回填 DOM]
+        V --> W
     end
 
     subgraph 动态增量阶段 ["4. 动态增量与分片调度 (Mutation Scheduler)"]
@@ -83,45 +85,47 @@ flowchart TD
 1. **单实例互斥防重锁**：在 `document.documentElement` 上检查并打上 `data-ag-i18n-active="1"` 与 `dataset.agHanhua="1"` 标记，结合 `window.__AG_HANHUA_INSTALLED__` 全局锁，防止多重初始化产生双重监听；若检测到已存在旧的 `window.__AG_OBSERVER__`，主动调用 `disconnect()` 解绑清理。
 2. **注入排版防断字护盾 CSS**：动态向 `<head>` 追加 `<style id="ag-chinese-layout-guard">`，为单行控件（`[role="menuitem"]`, `[role="tab"]`, `[role="option"]`）注入 `white-space: nowrap !important;`，为气泡提示注入 `overflow-wrap: break-word;`，在确保紧凑导航不被垂直挤压的同时避免中文长文本无法折行横向溢出。
 3. **原生属性与标题 Setter 拦截器挂载（猴子补丁）**：
-   - 重写 `Element.prototype.setAttribute`：统一拦截 `placeholder`, `title`, `aria-label`, `data-tooltip` 等 7 种属性赋值；前置校验禁区选择器，若不在硬代码禁区（或为输入控件自身）且不含中文，实时翻译为中文。
-   - 重写 `HTMLElement.prototype.title`：重写属性描述符的 `set` 访问器，同步翻译被设置的英文 tooltip。
+   - 重写 `Element.prototype.setAttribute`：统一拦截 `placeholder`, `title`, `aria-label`, `data-tooltip` 等 7 种属性赋值；调用 `isReachableFromRootTopDown(this)` **从 `documentElement` 自外向内逐层检验通路安全**（未挂载或沿途命中禁区直接放行原值，绝不回溯父元素，待挂载入安全区时由观察器统一补翻）。
+   - 重写 `HTMLElement.prototype.title`：同样基于 `isReachableFromRootTopDown(this)` 自顶向下校验后同步翻译 tooltip。
    - 重写 `Document.prototype.title`：动态拦截并拆分复合标题（如 `New chat — Antigravity`），实现窗口与任务栏标题即时本地化。
 4. **字典与哈希表初始化**：将预编译的 JSON 字典构建为 `map`（规范化精确匹配表）与 `lowerMap`（小写归一化匹配表）。
-5. **启动监听与全量首屏扫描**：若 `document.readyState === 'loading'`，绑定 `DOMContentLoaded` 一次性事件触发 `startEngine`；否则立即调用 `startEngine()` 启动 `MutationObserver` 监听，并对根容器立即执行全量子树扫描 `translateSubtree(target)` 与窗口标题初始校正。
+5. **启动监听与全量首屏扫描**：若 `document.readyState === 'loading'`，绑定 `DOMContentLoaded` 一次性事件触发 `startEngine`；否则立即调用 `startEngine()` 启动 `MutationObserver` 监听，并对 `documentElement` 从外到内执行全量扫描 `walkTopDown(target, 0, null)` 与窗口标题初始校正。
 
 ---
 
-### 阶段二：全量子树扫描逻辑（TreeWalker Pipeline）
+### 阶段二：严格自外向内整树扫描与作用域下推（Top-Down Pipeline）
 
-当页面首次加载或动态挂载子树时，调用 `translateSubtree(root)` 进行深度遍历（这里的入参 `root` 指的是**当前待扫描子树的起始节点**，可能是整页 `body`，也可能是某个动态新增的局部容器）：
+总原则：**只从外到内逐层检查，子元素绝不使用 `.closest()` 等手段追溯父级安全区**。无论首屏全量扫描（`walkTopDown`）还是动态增量剪枝（`scanTargetsFromRoot`），均严格从根外层进入：
 
-1. **子树起始节点前置门禁**：先对传入的 `root` 执行 `root.closest(ALL_BLOCKED_SELECTOR)` 检查。如果当前待扫描的子树容器本身就已经处于代码编辑区、终端字符屏或 AI 流式正文内部（例如动态插入了一行代码容器），直接整树阻断退出，不再做任何无谓扫描。
-2. **元素属性翻译**：提取当前起始元素的 `placeholder`、`title`、`aria-label`、`data-tooltip` 等属性并调用 `translateElementAttrs` 翻译。**Shadow DOM 一律不穿透不翻译**：影子树内部文字保持原样，宿主元素自身的属性照常翻译。
-3. **TreeWalker 深度遍历过滤**：
-   - 使用 `document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, filter)`；
-   - **元素节点过滤 (`acceptNode`)**：
-     - 遇到 `BLOCKED_TAGS` 标签黑名单（`SCRIPT`, `STYLE`, `CODE`, `PRE`, `INPUT`, `TEXTAREA`, `SVG`, `CANVAS`, `KBD`, `SAMP`, `VAR`, `TEMPLATE`, `MATH` 等 23 个标签）：**先调用 `translateElementAttrs(n)` 汉化其自身属性（如 input 的 placeholder/title），然后返回 `NodeFilter.FILTER_REJECT` 跳过其子树**（兼顾属性汉化与子节点绝对安全）；
-     - 遇到命中 `ALL_BLOCKED_SELECTOR` 禁区选择器的容器（包含 Monaco 编辑区 `.lines-content` / `.view-lines`、CodeMirror `.cm-content`、Xterm 终端 `.xterm-screen`、AI Prose `.prose`、AI Thinking `[data-thought]`、Artifact 正文、用户输入段落等），同样返回 `NodeFilter.FILTER_REJECT` 阻断整树；
-     - 未命中的常规元素：翻译其属性，并返回 `NodeFilter.FILTER_SKIP`（跳过元素本身，继续遍历其内部子节点）；
-   - **文本节点过滤**：空文本返回 `NodeFilter.FILTER_REJECT`，非空文本返回 `NodeFilter.FILTER_ACCEPT`；
-   - 循环 `walker.nextNode()`：将所有被 `FILTER_ACCEPT` 选出的文本节点逐个送入 `translateTextNode(curr, true)` 进行翻译。
+1. **硬熔断标签与单层原子选择器 (`isHardBlockedSelf`)**：
+   - **硬熔断标签 (`HARD_CUTOFF_TAGS`)**：遇到 `SCRIPT`, `STYLE`, `CODE`, `PRE`, `SVG`, `CANVAS`, `MATH`, `AUDIO`, `VIDEO`, `IFRAME` 等标签时，连同自身属性与整个子树直接切割；
+   - **单层原子禁区 (`HARD_CUTOFF_SELECTOR`)**：仅匹配容器自身，绝不含 `A B` 后代组合选择器。包含 AI 正文与思维链（`[data-markdown-root]`, `[data-testid="markdown-code-block-preview"]`, `.cursor-edit`, `[data-testid="browser-subagent-thinking"]`, `.prose`）、用户输入（`[data-testid="user-message-bubble"]`, `[data-testid="user-message-content"]`, `[data-testid="side-question-followup-user"]`, `[data-testid="comment-card-text"]`, `[data-testid="breadcrumb-segment"]`）、代码块与 Diff 内容（`.lines-content`, `.view-lines`, `.cm-content`, `.code-block`, `.line-number`, `.line-content`, `[data-line-tokens]`）及终端屏（`.xterm-screen`）；
+   - 一旦当前层命中 `isHardBlockedSelf(el, scope)`，立即整体切割不再访问其属性或任何子节点；
+   - **Shadow DOM 不穿透不翻译**：宿主处于安全区时仅翻译宿主自身属性。
+2. **分层位掩码向下派生 (`deriveChildScope`)**：
+   - 对“外框 UI 需汉化、内部特定节点需隔离”的复合组件，外层容器向下传递作用域位掩码（`SCOPE_CONV_ROW`、`SCOPE_PROJECT_HEADER`、`SCOPE_HOVER_CARD`、`SCOPE_USER_TURN`、`SCOPE_SUGGEST`、`SCOPE_FILE_TREE`、`SCOPE_TECH`）；
+   - 同时由外向内向下传递 `activeControl`（命中的按钮/菜单项/Tab）与 `inTitle`，命中翻译的文本直接按需给 `activeControl` 激活 `data-ag-i18n-nowrap`。
+3. **只属性叶标签 (`LEAF_ATTR_ONLY_TAGS`)**：
+   - 处于安全区中的 `INPUT`、`TEXTAREA` 完成属性（`placeholder` / `title` / `aria-label`）翻译后立即返回，不再向内部探测。
+4. **文本节点逐一交付**：只有通过沿途每一层容器检查到达的 `Text` 节点，才会直接调用 `translateTextNode(child, nextControl, inTitle)` 走入翻译管线。
 
 ---
 
 ### 阶段三：单文本节点翻译决策流（Decision Pipeline）
 
-单个文本节点在 `translateTextNode(node, isPreValidated)` 中的完整判断与翻译流程如下：
+单个文本节点在 `translateTextNode(node, activeControl, inTitle)` 中的完整判断与翻译流程如下：
 
 1. **前置放行检查与缓存短路**：
    - 读取 `originalVal = node.nodeValue`，过滤空字符；
    - **WeakMap 缓存对比**：检查 `translatedValues.get(node) === originalVal`，若此节点已被翻译且值未变化，直接退出（防止二次计算与死循环）；
    - 若包含 `pack.info`，自动为父级打上 `translate="no"` 属性并退出；
-2. **文本物理与语法特征防御（保护代码片段与 AI 正文）**：
+2. **字典精确命中前置（热路径 O(1)）**：先在 `map` 中做大小写敏感精确直查，命中即直接返回译文，跳过代码特征正则链；仅精确未命中的文本才继续走代码防御与完整管线（大小写不敏感回退留在守卫之后），绝大多数人工维护的字典键只需一次查表；
+3. **文本物理与语法特征防御（保护代码片段与 AI 正文）**：
    - 规范化处理：`valNorm = norm(originalVal)`（折叠连续空白、将弯引号 `‘’“”` 归一化为直引号 `'"'`）；
    - **物理特征防御**：正则识别并跳过 URL 网址（`http://`, `https://`）、绝对/相对文件路径（`C:\...`, `/usr/...`, `./...`）、代码扩展名（`.js`, `.ts`, `.py`, `.json`, `.vue`, `.go`, `.rs`, `.asar` 等 30+ 种后缀）、UUID 格式、SHA 哈希、CLI 命令行选项（`--flag`, `-f`）；
    - **AI 正文长句与段落安全门禁 (`isLongProse`)**：针对段落长度、空格数、换行符与句末标点进行综合判定，对长段落文本屏蔽宽泛动态正则的前缀篡改，坚决保证 AI 生成内容原样输出；
    - **语法特征防御与动作词白名单**：检测代码调用语法（如 `obj.method()` 或 `fn()`）。对动词开头的动作摘要（如 `Ran node ...`, `Running ...`, `Explored ...`, `Analyzed ...`, `Searched ...`, `Edited ...`, `Timed ...`, `Status ...`, `Commit ...`）使用词首边界 `\b` 精准放行，其余代码调用特征坚决跳过；
-3. **多级翻译匹配引擎 (`translateString`)**：
+4. **多级翻译匹配引擎 (`translateString`)**：
    - **第一级：快捷键与格式剥离器 (`translateWithShortcut`)**：正则提取括号快捷键（`Save (Ctrl+S)`）、计数括号（`Item (12)`）、字母缩写（`Medium (M)`）及前置符号（`+ Skill`），主体在字典中查表，查得译文后重新组装；
    - **第二级：精确规范化字典查表 (`lookup`)**：在 `map` 中精确匹配；
    - **第三级：小写回退查表 (`lowerMap`)**：在 `lowerMap` 中回退匹配；
@@ -133,7 +137,7 @@ flowchart TD
      - 任务状态机动作（`TASK_VERB_ACTIONS` 映射 `Checked task ...`, `Starting task ...`, `Killed task ...` 等 14 种状态）；
      - Git 提交流程（`Commit 5 file changes to master` → `提交 5 个文件更改至 master`）；
      - 项目删除二次确认（精准区分项目分组、工作区、项目与普通目标，零名词误注入）、网络超时错误等复合句式；
-4. **空格保真与 DOM 回填**：
+5. **空格保真与 DOM 回填**：
    - 提取并保留原始文本的首尾空格（`leadingWs` / `trailingWs`），保证内联布局间距不坍塌；
    - 生成最终字符串 `finalVal = leadingWs + newVal + trailingWs`；
    - 若 `finalVal !== originalVal`：
@@ -187,9 +191,9 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 
 | 组成部分 | 典型内存占用 | 占用原因与生命周期 | 优化与控制机制 |
 | :--- | :--- | :--- | :--- |
-| **字典查找表 (`map` + `lowerMap`)** | **~ 0.8 MB** | 预编译 2,566 个中英文映射项，常驻内存供 O(1) 查询 | 在注入代码中直接以 JSON 字符串嵌入，启动时单次解析为两个原生 `Map`，不产生重复对象分配。 |
+| **字典查找表 (`map` + `lowerMap`)** | **~ 1 MB** | 预编译 4,597 个中英文映射项（字典 JSON 约 270.1 KB），常驻内存供 O(1) 查询 | 在注入代码中直接以 JSON 字符串嵌入，启动时单次解析为两个原生 `Map`，不产生重复对象分配。 |
 | **已翻译节点缓存 (`translatedValues`)** | **~ 50 KB - 300 KB** | 记录活跃 DOM 文本节点与其已翻译文本，防止重复处理 | 采用 **`WeakMap` 弱引用机制**，键为 DOM Node。当页面元素随路由或组件销毁时，映射关系由 V8 垃圾回收器（GC）自动释放，完全杜绝内存泄漏。 |
-| **变动待处理队列 (`pendingQueue`)** | **< 10 KB** | 缓冲大批量 DOM 突发变动时的待扫描节点引用 | 设置 **200 个节点硬上限**，超出部分丢弃多余引用并通过子树全量遍历兜底，防止极端情况下队列无限膨胀。 |
+| **变动待处理队列 (`pendingNodeTargets` + `pendingAttrTargets`)** | **< 10 KB** | 缓冲大批量 DOM 突发变动时的待校验节点与属性集合 | 设置 **200 个节点硬上限**，超出部分触发 `scheduleOverflowRescan` 从根节点自外向内重扫兜底，防止队列膨胀与漏译。 |
 | **漏译采集池 (`missedTexts`)** | **< 200 KB** | 记录当前会话遇到的未翻译英文文本供 CDP 导出 | 设置 `MISSED_TEXTS_MAX = 5000` 容量上限，仅在非禁区且包含英文字母时记录。 |
 
 **总体运行时常驻内存增量：仅约 1 MB 左右**，对 Electron 渲染进程（通常占用 150MB~400MB）几乎不可察觉。
@@ -200,10 +204,10 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 
 | 处理环节 | 典型耗时 | 耗时产生逻辑 | 压降与优化技术 |
 | :--- | :--- | :--- | :--- |
-| **首屏全量子树扫描 (`translateSubtree`)** | **2ms ~ 8ms** (单次) | 页面加载完成时深度遍历全页面可见 DOM 节点与属性 | **`TreeWalker` C++ 层硬熔断**：遇到 `CODE`、`PRE`、`xterm-screen`、`view-lines`、`prose` 等禁区容器直接返回 `FILTER_REJECT`，整树跳过内部成千上万个子节点，实际遍历节点数减少 90% 以上。 |
+| **首屏全量子树扫描 (`walkTopDown`)** | **2ms ~ 8ms** (单次) | 页面加载完成时从 `documentElement` 自外向内逐层扫描 DOM 节点与属性 | **外层硬熔断整树切割**：遇到 `CODE`、`PRE`、`.xterm-screen`、`.view-lines`、`[data-markdown-root]`、`[data-testid="user-message-bubble"]` 等容器立即整树阻断，跳过内部成千上万个子节点，实际遍历节点数减少 90% 以上。 |
 | **轻量增量响应 (< 6 节点)** | **< 0.5ms** | 用户点击按钮、展开下拉框、浮出气泡等日常交互 | 直接进入当前调用栈的微任务（Microtask）即时执行，**0 延迟完成汉化**，对用户交互完全无感。 |
 | **突发批量渲染 (>= 6 节点)** | **1ms ~ 2ms** / 批次 (50 节点) | 页面切换、大型列表载入、历史会话批量渲染 | 触发 `scheduleFlush`，利用 `requestIdleCallback` 配合微任务分片调度，每次仅占用 1~2ms 的浏览器帧间空闲时间，**主线程完全无 >50ms 长任务（Long Task）**，界面稳定保持 60 FPS。 |
-| **单文本节点决策流水线** | **0.001ms ~ 0.005ms** / 节点 | 缓存比对、正则物理特征检测、字典查询、动态句式解析 | 1. `WeakMap.get` 首位 O(1) 判定，已翻译节点直接返回（<0.0005ms）；<br>2. 物理特征正则快速拦截代码路径与扩展名；<br>3. 精确字典查询优先，仅在未命中时才遍历动态句式正则。 |
+| **单文本节点决策流水线** | **0.001ms ~ 0.005ms** / 节点 | 缓存比对、字典查表、正则物理特征检测、动态句式解析 | 1. `WeakMap.get` 首位 O(1) 判定，已翻译节点直接返回（<0.0005ms）；<br>2. 字典精确查表前置（大小写敏感），绝大多数 UI 文本一次 O(1) 直查即返回；<br>3. 仅未命中时才执行物理特征正则拦截与动态句式遍历。 |
 | **属性 Setter 拦截器** | **< 0.001ms** / 次 | 前端框架动态调用 `element.title = ...` 或 `setAttribute` | 正则前置检测中文 `/[\\u4e00-\\u9fa5]/`，已是中文时直接短路传给原生 setter，零二次翻译开销。 |
 
 ---
@@ -240,7 +244,7 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 | 源文件 | 职责 |
 | --- | --- |
 | `src/translate_kernel.src.js` | 共享翻译内核：字典查表、快捷键/计数/任务目标解析、动态句式、代码特征防御、复合标题分段。渲染层与主进程同源注入。 |
-| `src/renderer_engine.src.js` | 渲染层引擎：单实例锁、排版护盾、属性/标题拦截器、TreeWalker 扫描、MutationObserver 调度、漏译采集。 |
+| `src/renderer_engine.src.js` | 渲染层引擎：单实例锁、排版护盾、属性/标题自顶向下通路校验拦截器、`walkTopDown` 与 `scanTargetsFromRoot` 自外向内扫描、MutationObserver 分片调度、漏译采集。 |
 | `src/main_core.src.js` | 主进程拦截核心：菜单、托盘、对话框、通知、窗口标题与多窗口注入。 |
 
 宿主 `localization_engine.js` 负责：读取字典、把字典 JSON 与引擎版本号（取自 `package.json`）注入内核（`DICT_PLACEHOLDER` / `__AG_I18N_VERSION__`），再把内核拼装进渲染层与主进程源文件的 `__AG_KERNEL__` 标记处。生成产物在运行时暴露 `window.__AG_I18N_VERSION__` 供诊断与版本比对。
@@ -260,7 +264,7 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 | `dict_quality_check.js` | 检查同文件内大小写变体不一致、换行符残留、超长译文及用于防误译的身份键。 |
 | `mainproc_keys_check.js` | 检查主进程菜单、托盘、对话框关键文案在字典中的覆盖情况。 |
 | `enum_group_check.js` | 内置 38 组系统枚举词（程度/频率/方向/状态等），检查是否存在“部分翻译、部分遗留英文”的半翻译现象。 |
-| `engine_fix_test.js` | 运行 260 项自动化回归测试，涵盖源文件结构完整性、JS 语法、jsdom 真实 DOM 行为（含 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（禁区内输入框属性全路径不翻译）、品牌模式运行期全链路、asar 头解析与状态机判定。 |
+| `engine_fix_test.js` | 运行 475 项自动化回归测试，涵盖源文件结构完整性、严格自外向内（零 `.closest(`）铁律校验、JS 语法、jsdom 真实 DOM 行为（含 v44.9.1 DOM 层次熔断与 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（游离态不抢跑+禁区内全路径不翻译）、字典精确命中前置（代码样词条激活与大小写守卫）、observer 属性精准翻译、品牌模式运行期全链路、asar 头解析与状态机判定。 |
 
 运行自动化测试（引擎回归 + 字典结构/质量/主进程覆盖/枚举组四道质量门禁，任一失败即退出非零）：
 ```bash

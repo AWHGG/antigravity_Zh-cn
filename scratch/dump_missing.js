@@ -94,34 +94,60 @@ async function connect(targetWsUrl) {
   await send('Runtime.enable');
 }
 
-// ---------- 3. 扫描脚本（在页面执行） ----------
+// ---------- 3. 扫描脚本（在页面执行，与 v44.9.1 自外向内熔断边界对齐） ----------
 const SCAN_JS = `(() => {
   const out = { blocked: [], untranslated: [] };
   const seen = new Set();
-  const BLOCKED_TAGS = new Set(['SCRIPT','STYLE','CODE','PRE','INPUT','TEXTAREA','SVG','CANVAS','KBD','SAMP','VAR','TEMPLATE','MATH','AUDIO','VIDEO']);
-  const blockedRe = /monaco|editor|view-line|view-lines|lines-content|glyph-margin|cm-editor|cm-line|ace_|theia-editor|syntax-|hljs|prism|shiki|diff-|dirty-diff|terminal|xterm|suggest-widget|parameter-hints|ghost-text|thought|thinking|reasoning|chain-of-thought|trajectory|step-|chat-message|message-content|message-bubble|markdown|prose|artifact|snippet|tool-call|tool-args|tool-result|command-line|katex|notranslate|data-lang|data-language|data-code|data-thought|data-tool-name|token/i;
-  function isBlocked(el) {
-    const cls = typeof el.className === 'string' ? el.className : (el.getAttribute ? (el.getAttribute('class') || '') : '');
-    const role = el.getAttribute ? (el.getAttribute('role') || '') : '';
-    return BLOCKED_TAGS.has(el.tagName) || blockedRe.test(cls) || /^(code|textbox|log|terminal)$/i.test(role) ||
-      (el.getAttribute && el.getAttribute('translate') === 'no') ||
-      (el.classList && el.classList.contains('notranslate'));
+  const HARD_TAGS = new Set(['SCRIPT','STYLE','CODE','PRE','KBD','SAMP','VAR','SVG','CANVAS','SYMBOL','PATH','MATH','TEMPLATE','AUDIO','VIDEO','SOURCE','TRACK','IFRAME','OBJECT','EMBED','NOSCRIPT']);
+  const HARD_SEL = '[data-markdown-root],[data-testid="markdown-code-block-preview"],[data-testid="automation-instructions-markdown"],.cursor-edit,[data-testid="browser-subagent-thinking"],[data-testid="side-question-followup-thinking"],.animate-markdown,.md-divider-spacing,.prose,.markdown-body,[class*="markdown"],[class*="rich-text"],[data-thought],[data-thinking],[data-cot],[data-role="thought"],.thought-body,.thought-content,.thinking-process,.reasoning-content,.lines-content,.view-lines,.view-line,.cm-content,.cm-line,.hljs,[class*="hljs-"],[class*="shiki"],.code-block,.line-number,.line-content,[data-line-tokens],.xterm-screen,.xterm-rows,.xterm-row,[class*="terminal-screen"],[class*="terminal-output"],[contenteditable="true"],[role="textbox"],[role="searchbox"],.katex,[translate="no"],.notranslate,[data-testid="user-message-bubble"],[data-testid="user-message-content"],[data-testid="side-question-followup-user"],[data-testid="comment-card-text"],[data-testid="breadcrumb-segment"]';
+  function deriveScope(el, s) {
+    if (!el.matches) return s;
+    if (el.matches('[data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"],[data-testid="conversation-item"]')) s |= 1;
+    if (el.matches('[data-testid="project-header"],[data-testid="lifted-context-menu-trigger"],[class*="headerbtn"]')) s |= 2;
+    if (el.matches('[data-hover-card-popup]')) s |= 4;
+    if (el.matches('[data-message-author="user"],[data-turn-role="user"],[class*="user-input-step"],[data-testid*="user-input-step"]')) s |= 8;
+    if (el.matches('[data-testid="tab-file-tree-sidebar"]')) s |= 32;
+    if (el.matches('[class*="artifact-"],[data-testid*="tool-call-content"],[class*="tool-call-details"],[data-testid*="view-file"],[data-testid*="run-command"],[class*="group/terminal-card"]')) s |= 64;
+    return s;
   }
-  function walk(el, inherited) {
-    const b = inherited || isBlocked(el);
-    // Shadow DOM 一律不采集：引擎不翻译影子树，其内容不构成漏译（避免产生永不修复的噪声条目）
-    let children = el.children;
+  function isBlocked(el, s) {
+    if (HARD_TAGS.has(el.tagName)) return true;
+    if (!el.matches) return false;
+    if (el.matches(HARD_SEL)) return true;
+    if ((s & 1) && (el.tagName === 'A' || el.matches('[class*="truncate"],[data-testid="inline-edit-input"]') || (el.classList && el.classList.contains('grow') && el.classList.contains('min-w-0')))) return true;
+    if ((s & 2) && el.matches('[class*="truncate"]')) return true;
+    if ((s & 4) && el.matches('[class*="line-clamp-3"]')) return true;
+    if ((s & 8) && (el.tagName === 'P' || el.matches('.whitespace-pre-wrap,[data-quotable="true"]'))) return true;
+    if ((s & 32) && el.matches('[role="tree"]')) return true;
+    if ((s & 64) && el.matches('.font-mono')) return true;
+    return false;
+  }
+  function chain(el) {
+    const r = [];
+    let p = el.parentElement, n = 0;
+    while (p && n < 3) {
+      const c = typeof p.className === 'string' ? p.className : (p.getAttribute ? (p.getAttribute('class') || '') : '');
+      r.push(p.tagName + '.' + String(c).slice(0, 60));
+      p = p.parentElement; n++;
+    }
+    return r.join(' < ');
+  }
+  function walk(el, inherited, scope) {
+    const b = inherited || isBlocked(el, scope);
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;
+    const childScope = deriveScope(el, scope);
+    const children = el.children;
     if (!children || !children.length) {
       const t = (el.textContent || '').trim();
       if (t && /[a-zA-Z]/.test(t) && t.length <= 300 && !seen.has(t)) {
         seen.add(t);
-        (b ? out.blocked : out.untranslated).push({ t: t.slice(0, 200), cls: (typeof el.className === 'string' ? el.className : '').slice(0, 80), tag: el.tagName });
+        (b ? out.blocked : out.untranslated).push({ t: t.slice(0, 200), cls: (typeof el.className === 'string' ? el.className : '').slice(0, 80), tag: el.tagName, parents: chain(el) });
       }
       return;
     }
-    for (const c of children) walk(c, b);
+    for (const c of children) walk(c, b, childScope);
   }
-  walk(document.body || document.documentElement, false);
+  walk(document.body || document.documentElement, false, 0);
   return out;
 })()`;
 
@@ -170,7 +196,7 @@ async function main() {
     console.log('\n  ── 当前 DOM 非禁区未翻译（缺键）: ' + missingKey.length + ' 条');
     [...new Map(missingKey.map(i => [norm(i.t).toLowerCase(), i])).values()].slice(0, 80).forEach(i => console.log('    [' + i.tag + '] ' + JSON.stringify(i.t)));
     console.log('  ── 当前 DOM 非禁区未翻译（有键未命中）: ' + engineMiss.length + ' 条');
-    [...new Map(engineMiss.map(i => [norm(i.t).toLowerCase(), i])).values()].slice(0, 40).forEach(i => console.log('    [' + i.tag + '] ' + JSON.stringify(i.t) + ' => ' + JSON.stringify(dictLower.get(norm(i.t).toLowerCase()))));
+    [...new Map(engineMiss.map(i => [norm(i.t).toLowerCase(), i])).values()].slice(0, 40).forEach(i => console.log('    [' + i.tag + '] ' + JSON.stringify(i.t) + ' => ' + JSON.stringify(dictLower.get(norm(i.t).toLowerCase())) + '  parents=' + (i.parents || '')));
     console.log('  ── 被禁区熔断但疑似设置面板文案: ' + blockedSettings.length + ' 条');
     [...new Map(blockedSettings.map(i => [norm(i.t).toLowerCase(), i])).values()].slice(0, 60).forEach(i => console.log('    [' + i.tag + '] ' + JSON.stringify(i.t) + '  cls=' + JSON.stringify(i.cls)));
 
