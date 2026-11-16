@@ -791,7 +791,12 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
     ['SonarQube is the AI code quality and security verification platform used by millions of developers to catch bugs, vulnerabilities, and leaked secrets. This plugin enforces those standards in the agent coding loop: 7,500+ distinct issue types, secrets scanning, agentic analysis, and quality gates across 40+ languages.', 'SonarQube 是数百万开发者信赖的 AI 代码质量与安全验证平台，可用于捕获 Bug、安全漏洞与泄露密钥。此插件将在智能体编码闭环中强制执行这些标准：涵盖 40+ 种语言的 7,500+ 类问题检测、密钥扫描、智能体分析与质量门禁。'],
     ['Turn an idea into a website, dashboard, report, or small web tool you can share. Build it in chat or bring your own work, and publish it with Spacefast.', '将灵感转化为可分享的网站、仪表盘、报告或实用小工具；可在对话中直接构建或导入现有作品，通过 Spacefast 一键发布。'],
     ["Web search, content extraction, website crawling, URL discovery, and deep research for Antigravity via Tavily's hosted MCP server and skills.", '通过 Tavily 托管式 MCP 服务器与技能，为 Antigravity 提供网页检索、正文提取、站点抓取、URL 发现与深度研究能力。'],
-    ['Develop ideas with context and review documents with fresh eyes.', '依托上下文拓展创意构想，并以全新视角审阅文档内容。']
+    ['Develop ideas with context and review documents with fresh eyes.', '依托上下文拓展创意构想，并以全新视角审阅文档内容。'],
+    // 单桶模型配额 + 重置倒计时复合文案
+    ['Weekly limit, resets in 6d 21h', '每周配额限制，6天 21小时后重置'],
+    ['Daily limit, resets in 4h 5m', '每日限额，4小时 5分钟后重置'],
+    ['5h limit, resets in 2h 30m', '5 小时配额限制，2小时 30分钟后重置'],
+    ['Weekly limit, resets in <1m', '每周配额限制，不到 1 分钟后重置']
   ];
   const html = cases.map((c, i) => '<div id="dr' + i + '">' + c[0].replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join('');
   const dom = await runEngine(html);

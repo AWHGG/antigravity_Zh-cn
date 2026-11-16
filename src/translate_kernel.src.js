@@ -95,6 +95,21 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             .replace(/\s+/g, ' ');
     }
 
+    // 重置倒计时换算：供 "Resets in 6d 21h" 与 "<配额>, resets in 6d 21h" 复合文案复用
+    function translateResetDuration(durStr) {
+        const s = String(durStr || '').trim();
+        if (/^<1m$/i.test(s)) return '不到 1 分钟后重置';
+        const m = s.match(/^(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?$/i);
+        if (m && (m[1] || m[2] || m[3])) {
+            let timeStr = '';
+            if (m[1]) timeStr += m[1] + '天';
+            if (m[2]) timeStr += (timeStr ? ' ' : '') + m[2] + '小时';
+            if (m[3]) timeStr += (timeStr ? ' ' : '') + m[3] + '分钟';
+            if (timeStr) return timeStr + '后重置';
+        }
+        return null;
+    }
+
     // 相对时间单位 → 中文（不含尾部"前"字）：统一紧凑形式 (s/m/h/…) 与完整单词 (seconds/…) 两套映射
     function agoUnitCn(unit) {
         const u = String(unit || '').toLowerCase();
@@ -314,18 +329,8 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         {
             words: ['resets'],
             run(v) {
-                if (/^Resets\s+in\s+<1m$/i.test(v)) {
-                    return "不到 1 分钟后重置";
-                }
-                const m = v.match(/^Resets\s+in\s+(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?$/i);
-                if (m && (m[1] || m[2] || m[3])) {
-                    const [, days, hours, mins] = m;
-                    let timeStr = '';
-                    if (days) timeStr += days + '天';
-                    if (hours) timeStr += (timeStr ? ' ' : '') + hours + '小时';
-                    if (mins) timeStr += (timeStr ? ' ' : '') + mins + '分钟';
-                    if (timeStr) return timeStr + '后重置';
-                }
+                const m = v.match(/^Resets\s+in\s+(.+)$/i);
+                if (m) return translateResetDuration(m[1]);
                 return null;
             }
         },
@@ -594,7 +599,7 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         },
         {
             words: null,
-            run(v) {
+            run(v, orig, containerEl, scope) {
                 if (/^(\d+)% of the customization budget is available\.?$/i.test(v)) {
                     return v.replace(/^(\d+)% of the customization budget is available\.?$/i, '$1% 的定制预算可用。');
                 }
@@ -604,6 +609,15 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 const limMatch = v.match(/^(\d+)(s|m|h|d)\s+limit$/i);
                 if (limMatch) {
                     return `${limMatch[1]} ${unitToCn(limMatch[2])}配额限制`;
+                }
+                const resetMix = v.match(/^(.{1,120}?),\s*resets\s+in\s+(.+)$/i);
+                if (resetMix) {
+                    const resetCn = translateResetDuration(resetMix[2]);
+                    if (resetCn) {
+                        const head = resetMix[1].trim();
+                        const headCn = translateString(head, containerEl, scope) || head;
+                        return `${headCn}，${resetCn}`;
+                    }
                 }
                 return null;
             }
