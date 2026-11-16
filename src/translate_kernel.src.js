@@ -4,10 +4,7 @@
  */
 const AG_I18N_VERSION = '__AG_I18N_VERSION__';
 
-    const map = new Map(Object.entries(DICT_PLACEHOLDER));
-    const lowerMap = new Map();
-    for (const [k, v] of map.entries()) lowerMap.set(k.toLowerCase(), v);
-    
+    const rawMap = new Map(Object.entries(DICT_PLACEHOLDER));
 
     // 归一化前置探测：无弯引号、无非空格空白、无连续空白、无首尾空白时归一化为恒等变换，
     // 直接返回原串跳过 3 次 replace + trim 的完整正则链（高频路径每文本节点执行）
@@ -16,6 +13,16 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         if (!s || typeof s !== 'string') return '';
         if (!NEEDS_NORM_RE.test(s)) return s;
         return s.replace(/\s+/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim();
+    }
+
+    // 建表时同步归一化字典键（包含多行换行与弯引号键），与 lookup/lookupExact 的 norm(s) 严格对齐
+    const map = new Map();
+    const lowerMap = new Map();
+    for (const [k, v] of rawMap.entries()) {
+        const nk = norm(k);
+        if (!nk) continue;
+        map.set(nk, v);
+        lowerMap.set(nk.toLowerCase(), v);
     }
 
     function lookup(s) {
@@ -549,11 +556,11 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
-            // 上下文依赖分支：独立 "to" 文本节点按父级 git 上下文翻译
+            // 上下文依赖分支：独立 "to" 文本节点按外层下传容器文本的 git 上下文翻译（零 parentElement 回溯）
             words: ['to'],
-            run(v, o, n) {
-                if (v.toLowerCase() === 'to' && n && n.parentElement) {
-                    const pText = n.parentElement.textContent || '';
+            run(v, o, containerEl) {
+                if (v.toLowerCase() === 'to' && containerEl) {
+                    const pText = containerEl.textContent || '';
                     if (/master|main|branch|changes|commit|更改|提交/i.test(pText)) {
                         return (o || 'to').replace(/\bto\b/i, '至');
                     }
@@ -675,6 +682,10 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             run(v) {
                 if (/^Show (\d+) more(\.\.\.|…)?$/i.test(v)) {
                     return v.replace(/^Show (\d+) more(\.\.\.|…)?$/i, '显示另外 $1 个...');
+                }
+                const mCnt = v.match(/^Show (more|submitted) \((\d+)\)$/i);
+                if (mCnt) {
+                    return (mCnt[1].toLowerCase() === 'more' ? '显示更多 (' : '显示已提交 (') + mCnt[2] + ')';
                 }
                 return null;
             }
@@ -1202,6 +1213,8 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                     return v.replace(/^Run (.+)$/i, (match, prefix) => {
                         if (/^command finished$/i.test(prefix)) return "命令执行完成";
                         if (/^task finished$/i.test(prefix)) return "任务执行完成";
+                        const mNow = prefix.match(/^(.+?)\s+now$/i);
+                        if (mNow) return "立即运行 " + mNow[1];
                         let trans = translateCountList(prefix);
                         if (trans !== prefix) return "运行 " + trans;
                         return "运行 " + translateTaskTarget(prefix);
@@ -1321,17 +1334,36 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         },
         {
             words: ['see'],
-            run(v) {
+            run(v, orig, containerEl, scope) {
                 if (/^See all \((\d+)\)$/i.test(v)) {
                     return v.replace(/^See all \((\d+)\)$/i, '显示全部 ($1)');
+                }
+                const mMoreType = v.match(/^See (\d+) more\s+(.+)$/i);
+                if (mMoreType) {
+                    const kind = mMoreType[2].trim();
+                    const kindCn = translateString(kind, containerEl, scope) || kind;
+                    const sep = /^[\u4e00-\u9fff]/.test(kindCn) ? '' : ' ';
+                    return `显示另外 ${mMoreType[1]} 个${sep}${kindCn}`;
                 }
                 if (/^See (\d+) more$/i.test(v)) {
                     return v.replace(/^See (\d+) more$/i, '显示另外 $1 个...');
                 }
-                if (/^See (more|less) in (.+)$/i.test(v)) {
-                    return v.replace(/^See (more|less) in (.+)$/i, (m, moreLess, where) => {
-                        return moreLess.toLowerCase() === 'more' ? '在 ' + where + ' 中查看更多' : '在 ' + where + ' 中收起';
-                    });
+                const mInShelf = v.match(/^See (more|less) in (.+)$/i);
+                if (mInShelf) {
+                    const where = mInShelf[2].trim();
+                    const whereCn = translateString(where, containerEl, scope) || where;
+                    const lead = /^[\u4e00-\u9fff]/.test(whereCn) ? '' : ' ';
+                    const tail = /[\u4e00-\u9fff]$/.test(whereCn) ? '' : ' ';
+                    return mInShelf[1].toLowerCase() === 'more'
+                        ? `在${lead}${whereCn}${tail}中查看更多`
+                        : `在${lead}${whereCn}${tail}中收起`;
+                }
+                const mMoreKind = v.match(/^See more\s+(.+)$/i);
+                if (mMoreKind && !isLongProse(v)) {
+                    const kind = mMoreKind[1].trim();
+                    const kindCn = translateString(kind, containerEl, scope) || kind;
+                    const sep = /^[\u4e00-\u9fff]/.test(kindCn) ? '' : ' ';
+                    return `查看更多${sep}${kindCn}`;
                 }
                 return null;
             }
@@ -1527,6 +1559,231 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
+            words: ['plugins'],
+            run(v, orig, node) {
+                const m = v.match(/^Plugins in (.+)$/i);
+                if (m) {
+                    const shelf = m[1].trim();
+                    const shelfTrans = translateString(shelf, node) || shelf;
+                    const sep = /[\u4e00-\u9fff]$/.test(shelfTrans) ? '' : ' ';
+                    return shelfTrans + sep + '分类下的插件';
+                }
+                return null;
+            }
+        },
+        {
+            words: ['details'],
+            run(v, orig, node) {
+                const m = v.match(/^Details for (.+)$/i);
+                if (m) {
+                    const item = m[1].trim();
+                    const itemTrans = translateString(item, node) || item;
+                    return itemTrans + ' 详情';
+                }
+                return null;
+            }
+        },
+        {
+            words: ['blocked'],
+            run(v, orig, node) {
+                const m = v.match(/^Blocked:\s*(.+)$/i);
+                if (m) {
+                    const reason = m[1].trim();
+                    const reasonTrans = translateString(reason, node) || reason;
+                    return '已阻塞：' + reasonTrans;
+                }
+                return null;
+            }
+        },
+        {
+            words: ['no'],
+            run(v, orig, containerEl) {
+                const mApps = v.match(/^No apps found for\s+"(.+)"\.?$/i);
+                if (mApps) {
+                    return `未找到与“${mApps[1]}”匹配的应用。`;
+                }
+                const mAuto = v.match(/^No (automations|scheduled tasks) match\s+[“"](.+)[”"]\.?$/i);
+                if (mAuto) {
+                    const kindCn = mAuto[1].toLowerCase() === 'automations' ? '自动化任务' : '计划任务';
+                    return `未找到匹配“${mAuto[2]}”的${kindCn}。`;
+                }
+                const NOUN_MAP = {
+                    automations: '自动化任务', automation: '自动化任务',
+                    'scheduled tasks': '计划任务', 'scheduled task': '计划任务',
+                    repositories: '仓库', hosts: '主机', skills: '技能', rules: '规则',
+                    resources: '资源', environments: '环境', results: '结果', matches: '匹配项',
+                    workspaces: '工作区', projects: '项目', extensions: '扩展', plugins: '插件',
+                    coordinators: '协调器', instances: '实例', runs: '运行记录', comments: '评论',
+                    handlers: '处理器', events: '事件', files: '文件', folders: '文件夹'
+                };
+                const trNoun = raw => NOUN_MAP[raw.toLowerCase()] || translateString(raw, containerEl, 0) || raw;
+                const mMatch = v.match(/^No matching\s+([a-zA-Z0-9 _-]{2,40})\.?$/i);
+                if (mMatch && !isCodeLikeText(mMatch[1])) {
+                    return '无匹配的' + trNoun(mMatch[1].trim());
+                }
+                const mFound = v.match(/^No\s+([a-zA-Z0-9 _-]{2,40})\s+found\.?$/i);
+                if (mFound && !isCodeLikeText(mFound[1])) {
+                    return '未找到' + trNoun(mFound[1].trim());
+                }
+                const mYet = v.match(/^No\s+([a-zA-Z0-9 _-]{2,40})\s+yet\.?$/i);
+                if (mYet && !isCodeLikeText(mYet[1])) {
+                    return '暂无' + trNoun(mYet[1].trim());
+                }
+                return null;
+            }
+        },
+        // 自动化调度与实体提示动态规则
+        {
+            words: ['daily', 'keep', 'step', 'an', 'a', 'created', 'deleted'],
+            run(v, orig, containerEl, scope) {
+                const mDaily = v.match(/^Daily at\s+(.+)$/i);
+                if (mDaily) return `每天 ${mDaily[1]}`;
+                const mKeep = v.match(/^Keep:\s*(.+)$/i);
+                if (mKeep) {
+                    const inner = mKeep[1].trim();
+                    return '保持：' + (translateString(inner, containerEl, scope) || inner);
+                }
+                const mStep = v.match(/^Step (\d+) of (\d+)$/i);
+                if (mStep) return `第 ${mStep[1]} / ${mStep[2]} 步`;
+                const KIND_MAP = {
+                    automation: '自动化任务',
+                    'scheduled task': '计划任务',
+                    coordinator: '协调器',
+                    project: '项目',
+                    workspace: '工作区',
+                    rule: '规则',
+                    skill: '技能'
+                };
+                const trKind = raw => KIND_MAP[raw.toLowerCase()] || translateString(raw, containerEl, scope) || raw;
+                const mIdExists = v.match(/^An? (automation|scheduled task) with the ID\s+[“"](.+)[”"]\s+already exists\.?$/i);
+                if (mIdExists) {
+                    return `已存在 ID 为 “${mIdExists[2]}” 的${trKind(mIdExists[1])}。`;
+                }
+                const mNameRemote = v.match(/^An?\s+(.+?)\s+with this name already exists on this computer\. Run it remotely, or go back and rename it\.?$/i);
+                if (mNameRemote) {
+                    return `本机上已存在同名的${trKind(mNameRemote[1].trim())}。请改为远程运行，或返回并重命名。`;
+                }
+                const mNameExists = v.match(/^An?\s+([a-zA-Z _-]{2,30})\s+with this name already exists\.?$/i);
+                if (mNameExists) {
+                    return `已存在同名的${trKind(mNameExists[1].trim())}。`;
+                }
+                const mCreated = v.match(/^Created automation\s+[“"](.+)[”"]\.?$/i);
+                if (mCreated) return `已创建自动化任务 “${mCreated[1]}”。`;
+                const mDeleted = v.match(/^Deleted\s+[“"](.+)[”"]\.?$/i);
+                if (mDeleted) return `已删除 “${mDeleted[1]}”。`;
+                return null;
+            }
+        },
+        {
+            words: ['sonarqube', 'google'],
+            run(v) {
+                if (/^SonarQube is the AI code quality and security verification platform used by millions of developers to catch bugs, vulnerabilities, and leaked secrets\. This plugin enforces those standards in the agent coding loop:/i.test(v)) {
+                    return 'SonarQube 是数百万开发者信赖的 AI 代码质量与安全验证平台，可用于捕获 Bug、安全漏洞与泄露密钥。此插件将在智能体编码闭环中强制执行这些标准：涵盖 40+ 种语言的 7,500+ 类问题检测、密钥扫描、智能体分析与质量门禁。';
+                }
+                if (/^Google does not control the availability or functionality of third party developer tools\. Your data from third party developer tools connected to your Antigravity instance may be shared with Google\..*found here:$/i.test(v)) {
+                    return 'Google 无法控制第三方开发工具的可用性或功能。您从连接到 Antigravity 实例的第三方开发工具产生的相关数据可能会共享给 Google。Google 将按照此处所述的《Google 隐私权政策》保护此类数据：';
+                }
+                return null;
+            }
+        },
+        // 模板字面量全覆盖扩展规则（连接、服务、状态变更与分页/行展开）
+        {
+            words: ['connect', 'disconnect', 'reconnect'],
+            run(v, orig, containerEl, scope) {
+                const mTo = v.match(/^Connect to\s+(.{2,50})$/i);
+                if (mTo && !isLongProse(v) && !v.includes(',')) {
+                    const target = mTo[1].trim();
+                    return '连接到 ' + (lookup(target) || target);
+                }
+                const mApp = v.match(/^(Connect|Disconnect|Reconnect)\s+([A-Z0-9][A-Za-z0-9._ -]{1,50})$/);
+                if (mApp && !isLongProse(v)) {
+                    const actMap = { Connect: '连接 ', Disconnect: '断开连接 ', Reconnect: '重新连接 ' };
+                    const target = mApp[2].trim();
+                    return actMap[mApp[1]] + (translateString(target, containerEl, scope) || target);
+                }
+                return null;
+            }
+        },
+        {
+            words: ['delete', 'configure', 'connected', 'couldn', 'enabled', 'restarted', 'started', 'cannot', 'install', 'move', 'search', 'system', 'detached', 'unfold', 'comment', 'bounding', 'build'],
+            run(v, orig, containerEl, scope) {
+                const mDelSq = v.match(/^Delete side question:\s*(.+)$/i);
+                if (mDelSq) return `删除旁路提问：${mDelSq[1]}`;
+                const mCfg = v.match(/^Configure\s+(.{1,80})$/i);
+                if (mCfg && !isLongProse(v)) return `配置 ${mCfg[1]}`;
+                const mConnTo = v.match(/^Connected to\s+(.+)$/i);
+                if (mConnTo && !isLongProse(v)) return `已连接到 ${mConnTo[1]}`;
+                const mCouldntConn = v.match(/^Couldn't connect to\s+(.+)$/i);
+                if (mCouldntConn) return `无法连接到 ${mCouldntConn[1]}`;
+                const mStateQuoted = v.match(/^(Enabled|Restarted|Started)\s+[“"](.+)[”"]\.?$/i);
+                if (mStateQuoted) {
+                    const stMap = { enabled: '已启用', restarted: '已重启', started: '已启动' };
+                    return `${stMap[mStateQuoted[1].toLowerCase()]} “${mStateQuoted[2]}”。`;
+                }
+                const mInvalidFolder = v.match(/^Cannot add folder:\s*[“"](.+)[”"]\s+is not a valid folder location\.?$/i);
+                if (mInvalidFolder) return `无法添加文件夹：“${mInvalidFolder[1]}”不是有效的文件夹位置。`;
+                const mInUse = v.match(/^Install folder\s+[“"](.+)[”"]\s+is already in use\.?$/i);
+                if (mInUse) return `安装文件夹“${mInUse[1]}”已被占用`;
+                const mMove = v.match(/^Move to Group:\s*(.+)$/i);
+                if (mMove) return `移动到分组：${mMove[1]}`;
+                const mSearchG = v.match(/^Search Google for\s+[“"](.+)[”"]$/i);
+                if (mSearchG) return `使用 Google 搜索“${mSearchG[1]}”`;
+                const mSysDef = v.match(/^System default \((.+)\)$/i);
+                if (mSysDef) return `系统默认 (${mSysDef[1]})`;
+                const mDetached = v.match(/^Detached at ([0-9a-f]{6,40})$/i);
+                if (mDetached) return `游离于 ${mDetached[1]}`;
+                const mUnfold = v.match(/^Unfold lines (\d+)-(\d+)$/i);
+                if (mUnfold) return `展开第 ${mUnfold[1]}-${mUnfold[2]} 行`;
+                const mOnPage = v.match(/^(Comment|Bounding box|Search match) on page (\d+)$/i);
+                if (mOnPage) {
+                    const kindMap = { comment: '评论', 'bounding box': '边界框', 'search match': '搜索匹配项' };
+                    return `第 ${mOnPage[2]} 页上的${kindMap[mOnPage[1].toLowerCase()]}`;
+                }
+                const mBuildWith = v.match(/^Build with\s+(.+?)\s+Plugins$/i);
+                if (mBuildWith) {
+                    const p = mBuildWith[1].trim();
+                    return `使用 ${lookup(p) || p} 插件构建`;
+                }
+                return null;
+            }
+        },
+        {
+            words: null,
+            generic: true,
+            run(v, orig, containerEl, scope) {
+                const mComments = v.match(/^(\d+)\s+comments?$/i);
+                if (mComments) return `${mComments[1]} 条评论`;
+                if (!isLongProse(v)) {
+                    const mExp = v.match(/^(.{1,80})\s+\(Experimental\)$/i);
+                    if (mExp) {
+                        const inner = mExp[1].trim();
+                        return (translateString(inner, containerEl, scope) || inner) + ' (实验性)';
+                    }
+                    const mRemote = v.match(/^(.{1,80})\s+\(Remote\)$/i);
+                    if (mRemote) {
+                        const inner = mRemote[1].trim();
+                        return (translateString(inner, containerEl, scope) || inner) + ' (远程)';
+                    }
+                }
+                return null;
+            }
+        },
+        {
+            words: ['every'],
+            run(v, orig, node) {
+                const m = v.match(/^Every (\d+) (minutes|hours)(?: on (.+))?$/i);
+                if (m) {
+                    const unitCn = m[2].toLowerCase() === 'minutes' ? '分钟' : '小时';
+                    if (m[3]) {
+                        const day = translateString(m[3].trim(), node) || m[3].trim();
+                        return `每隔 ${m[1]} ${unitCn} (${day})`;
+                    }
+                    return `每隔 ${m[1]} ${unitCn}`;
+                }
+                return null;
+            }
+        },
+        {
             words: ['toggle'],
             run(v) {
                 if (/^Toggle\s+(.+)$/i.test(v)) {
@@ -1621,12 +1878,45 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         },
         {
             words: ['failed'],
-            run(v, orig) {
+            run(v, orig, containerEl, scope) {
                 const m = v.match(/^Failed to install the server into WSL distro "([^"]+)":(?:\s*(.*))?$/i);
                 if (m) {
                     const sep = (orig && orig.includes('\n')) ? '\n' : ' ';
                     const rest = m[2] ? (sep + m[2]) : '';
                     return `无法将服务端安装到 WSL 发行版 "${m[1]}"：${rest}`;
+                }
+                const mQuoted = v.match(/^Failed to (start|save|update|delete|create|archive)\s+[“"](.+)[”"]\.?$/i);
+                if (mQuoted) {
+                    const vMap = { start: '启动', save: '保存', update: '更新', delete: '删除', create: '创建', archive: '归档' };
+                    return `${vMap[mQuoted[1].toLowerCase()]} “${mQuoted[2]}” 失败`;
+                }
+                const mSaveDetail = v.match(/^Failed to save (settings|project|project settings|project permissions|cloud permission settings|project Google3 configuration):\s*(.+)$/i);
+                if (mSaveDetail) {
+                    const sMap = {
+                        settings: '设置',
+                        project: '项目',
+                        'project settings': '项目设置',
+                        'project permissions': '项目权限',
+                        'cloud permission settings': '云端权限设置',
+                        'project google3 configuration': '项目 Google3 配置'
+                    };
+                    return `保存${sMap[mSaveDetail[1].toLowerCase()]}失败：${mSaveDetail[2]}`;
+                }
+                const mActDetail = v.match(/^Failed to (resolve folder|select workspace|delete recordings):\s*(.+)$/i);
+                if (mActDetail) {
+                    const aMap = {
+                        'resolve folder': '解析文件夹',
+                        'select workspace': '选择工作区',
+                        'delete recordings': '删除录制记录'
+                    };
+                    return `${aMap[mActDetail[1].toLowerCase()]}失败：${mActDetail[2]}`;
+                }
+                const mKind = v.match(/^Failed to (create|delete|archive|unarchive|update)\s+([^:]{2,50}?)\.?$/i);
+                if (mKind && !isLongProse(v)) {
+                    const kMap = { create: '创建', delete: '删除', archive: '归档', unarchive: '取消归档', update: '更新' };
+                    const noun = mKind[2].trim();
+                    const nounCn = translateString(noun, containerEl, scope) || noun;
+                    return `${kMap[mKind[1].toLowerCase()]}${nounCn}失败`;
                 }
                 return null;
             }
@@ -1734,6 +2024,12 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (mImg) {
                     return (mImg[1].toLowerCase() === 'open' ? '打开 ' : '移除 ') + mImg[2];
                 }
+                const mSkill = v.match(/^Open\s+(.+?)\s+skill$/i);
+                if (mSkill) return `打开 ${mSkill[1]} 技能`;
+                const mPlugin = v.match(/^Open the\s+(.+?)\s+plugin$/i);
+                if (mPlugin) return `打开 ${mPlugin[1]} 插件`;
+                const mRecent = v.match(/^Remove\s+(.+?)\s+from Recent$/i);
+                if (mRecent) return `从最近记录中移除 ${mRecent[1]}`;
                 const mRm = v.match(/^Remove shortcut\s+(.+?)\s+for\s+(.+)$/i);
                 if (mRm) {
                     return `移除快捷键 ${mRm[1].trim()} (${translateActionLabel(mRm[2])})`;
@@ -1838,21 +2134,38 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
 
     // 动态句式翻译器：按首词分派候选规则集。仅未命中字典的字符串会到达此处，
     // 分派把 50+ 个顺序正则的逐条尝试缩减为常数条（词桶 + 通用规则）。
-    function translateDynamicText(valNorm, originalVal, node) {
+    function translateDynamicText(valNorm, originalVal, containerEl, scope) {
         const firstWordMatch = /^[A-Za-z]+/.exec(valNorm);
         const rules = dynamicRulesFor(firstWordMatch ? firstWordMatch[0].toLowerCase() : null);
         for (const rule of rules) {
-            const result = rule.run(valNorm, originalVal, node);
+            const result = rule.run(valNorm, originalVal, containerEl, scope);
             if (result !== null && result !== undefined) return result;
         }
         return null;
     }
 
+    // 自动化调度行中的上下文介词（<span>at</span> / <span>on</span>），由自外向内下传的容器及 scope 直接判定（零 parentElement 回溯）
+    function isScheduleConnector(containerEl, scope, word) {
+        if (!containerEl || containerEl.tagName !== 'SPAN') return false;
+        if (scope && !(scope & 128)) return false;
+        const next = containerEl.nextElementSibling;
+        if (!next) return false;
+        const tid = next.getAttribute('data-testid') || '';
+        if (word === 'at') return tid === 'schedule-time';
+        if (word === 'on') {
+            const aria = next.getAttribute('aria-label') || '';
+            return tid === 'schedule-weekday' || aria === 'Days' || aria === '天';
+        }
+        return false;
+    }
+
     // 通用底层字符串翻译入口（文本节点与元素属性共用）
-    function translateString(text, node) {
+    function translateString(text, containerEl, scope) {
         if (!text || typeof text !== 'string') return null;
         const valNorm = norm(text);
         if (!valNorm) return null;
+        if (valNorm === 'at' && isScheduleConnector(containerEl, scope, 'at')) return '于';
+        if (valNorm === 'on' && isScheduleConnector(containerEl, scope, 'on')) return '在';
         // 字典精确命中优先于快捷键正则剥离：绝大多数字符串为字典键，
         // O(1) 查表前置可跳过 4 个快捷键正则（已核查字典唯一可双命中的
         // "Previous match (Shift+Enter)" 其快捷键支路因裸键缺失必然返回 null，调换零行为差异）
@@ -1860,7 +2173,7 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         if (exactTrans !== null) return exactTrans;
         const shortcutTrans = translateWithShortcut(valNorm);
         if (shortcutTrans) return shortcutTrans;
-        const dynamicTrans = translateDynamicText(valNorm, text, node);
+        const dynamicTrans = translateDynamicText(valNorm, text, containerEl, scope);
         if (dynamicTrans && dynamicTrans !== valNorm) return dynamicTrans;
         return null;
     }

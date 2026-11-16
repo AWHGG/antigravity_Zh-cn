@@ -44,6 +44,7 @@
     // 原生原方法保存（供内部安全改写属性时绕过拦截器重入，严格避免递归）
     const origSetAttr = (typeof Element !== 'undefined' && Element.prototype) ? Element.prototype.setAttribute : null;
     const translatedAttrs = new WeakMap();
+    const origTextSegments = new WeakMap();
 
     // 硬熔断标签：遇到时连同自身属性与整个子树直接切割，绝不向下探索（含代码、媒体、脚本与 SVG）
     const HARD_CUTOFF_TAGS = new Set([
@@ -114,7 +115,11 @@
         '[data-testid="user-message-content"]',
         '[data-testid="side-question-followup-user"]',
         '[data-testid="comment-card-text"]',
-        '[data-testid="breadcrumb-segment"]'
+        '[data-testid="pill-comment-anchor-text"]',
+        '[data-testid="breadcrumb-segment"]',
+        '[data-testid="rename-conversation-input"]',
+        '[data-testid="ssh-host-project-item"]',
+        '[data-testid="project-selector-github-repo-item"]'
     ].join(', ');
 
     // 单层硬熔断总选择器：自外向内扫描走到命中容器时立即整树切割，不再探索任何子元素
@@ -128,9 +133,10 @@
     const SCOPE_SUGGEST = 16;
     const SCOPE_FILE_TREE = 32;
     const SCOPE_TECH = 64;
+    const SCOPE_SCHEDULE_EDITOR = 128;
 
     const CONV_ROW_ROOT_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-testid="conversation-row-history"], [data-testid="conversation-item"]';
-    const PROJECT_HEADER_ROOT_SELECTOR = '[data-testid="project-header"], [data-testid="lifted-context-menu-trigger"], [class*="headerbtn"]';
+    const PROJECT_HEADER_ROOT_SELECTOR = '[data-testid="project-header"], [data-testid="project-selector-item"], [data-testid="lifted-context-menu-trigger"], [class*="headerbtn"]';
     const HOVER_CARD_ROOT_SELECTOR = '[data-hover-card-popup]';
     const USER_TURN_ROOT_SELECTOR = '[data-message-author="user"], [data-turn-role="user"], [class*="user-input-step"], [data-testid*="user-input-step"]';
     const TECH_CONTAINER_ROOT_SELECTOR = '[class*="artifact-"], [data-testid*="tool-call-content"], [class*="tool-call-details"], [data-testid*="view-file"], [data-testid*="run-command"], [class*="group/terminal-card"]';
@@ -141,7 +147,8 @@
         USER_TURN_ROOT_SELECTOR,
         '.suggest-widget',
         '[data-testid="tab-file-tree-sidebar"]',
-        TECH_CONTAINER_ROOT_SELECTOR
+        TECH_CONTAINER_ROOT_SELECTOR,
+        '[data-testid="automation-schedule-editor"]'
     ].join(', ');
 
     const CONTROL_SELECTOR = 'button, [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="option"]';
@@ -161,7 +168,7 @@
                 if (el.classList && el.classList.contains('grow') && el.classList.contains('min-w-0')) return true;
             }
             if ((scope & SCOPE_PROJECT_HEADER) && el.matches('[class*="truncate"]')) return true;
-            if ((scope & SCOPE_HOVER_CARD) && el.matches('[class*="line-clamp-3"]')) return true;
+            if ((scope & SCOPE_HOVER_CARD) && el.matches('[class*="line-clamp-3"], [data-testid="hover-card-title"]')) return true;
             if ((scope & SCOPE_USER_TURN) && (tag === 'P' || el.matches('.whitespace-pre-wrap, [data-quotable="true"]'))) return true;
             if ((scope & SCOPE_SUGGEST) && el.matches('.monaco-list')) return true;
             if ((scope & SCOPE_FILE_TREE) && el.matches('[role="tree"]')) return true;
@@ -183,6 +190,7 @@
         if (el.matches('.suggest-widget')) next |= SCOPE_SUGGEST;
         if (el.matches('[data-testid="tab-file-tree-sidebar"]')) next |= SCOPE_FILE_TREE;
         if (el.matches(TECH_CONTAINER_ROOT_SELECTOR)) next |= SCOPE_TECH;
+        if (el.matches('[data-testid="automation-schedule-editor"]')) next |= SCOPE_SCHEDULE_EDITOR;
         return next;
     }
 
@@ -200,11 +208,11 @@
         if (missedTexts.size < MISSED_TEXTS_MAX) missedTexts.add(valNorm);
     }
 
-    function translateAttrValue(v) {
+    function translateAttrValue(v, node, scope) {
         if (!v || typeof v !== 'string') return null;
         // 已含中文的属性值直接短路：避免已译属性重跑快捷键正则 + 50 余个动态正则全管线
         if (/[\u4e00-\u9fa5]/.test(v)) return null;
-        return translateString(v, null);
+        return translateString(v, node || null, scope || 0);
     }
 
     function translateDocumentTitle(title) {
@@ -226,13 +234,13 @@
         return fallback !== null ? fallback : title;
     }
 
-    function translateOneAttr(node, attr) {
+    function translateOneAttr(node, attr, scope) {
         if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
         const v = node.getAttribute(attr);
         if (!v) return;
         const nodeCache = translatedAttrs.get(node);
         if (nodeCache && nodeCache.get(attr) === v) return;
-        const trans = translateAttrValue(v);
+        const trans = translateAttrValue(v, node, scope);
         if (trans !== null && trans !== v) {
             let mapForNode = nodeCache;
             if (!mapForNode) {
@@ -252,11 +260,11 @@
         }
     }
 
-    function translateElementAttrs(node) {
+    function translateElementAttrs(node, scope) {
         if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
         // 无属性元素快速跳过：首屏全量扫描中大量 div/span 无任何属性，免去固定 7 次 getAttribute 空转
         if (!node.attributes || node.attributes.length === 0) return;
-        for (const attr of TRANSLATABLE_ATTRS) translateOneAttr(node, attr);
+        for (const attr of TRANSLATABLE_ATTRS) translateOneAttr(node, attr, scope);
     }
 
     // 严格自外向内通路门禁：从根节点 documentElement 一层层向下检查外层容器，
@@ -351,7 +359,7 @@
     } catch (e) {}
 
     // 文本节点翻译执行器：仅由自外向内安全遍历抵达后调用，不再自行向上追溯父容器判定安全区
-    function translateTextNode(node, activeControl, inTitle) {
+    function translateTextNode(node, containerEl, activeControl, inTitle, scope) {
         try {
             if (!node || node.nodeType !== Node.TEXT_NODE) return;
             const originalVal = node.nodeValue;
@@ -359,10 +367,9 @@
             if (translatedValues.get(node) === originalVal) return;
 
             if (originalVal.toLowerCase().includes('pack.info')) {
-                const parent = node.parentElement;
-                if (parent && parent.getAttribute('translate') !== 'no') {
-                    if (origSetAttr) origSetAttr.call(parent, 'translate', 'no');
-                    else parent.setAttribute('translate', 'no');
+                if (containerEl && containerEl.getAttribute('translate') !== 'no') {
+                    if (origSetAttr) origSetAttr.call(containerEl, 'translate', 'no');
+                    else containerEl.setAttribute('translate', 'no');
                 }
                 return;
             }
@@ -385,6 +392,10 @@
             }
 
             const valNorm = norm(originalVal);
+            // 多节点混合容器内带尾随空格的限定词 "No " / "On " 不得走单词精确字典误翻为 "否 "/"开启 "
+            if (containerEl && containerEl.childNodes && containerEl.childNodes.length > 1 && /\s$/.test(originalVal) && /^(no|on)$/i.test(valNorm)) {
+                return;
+            }
 
             // 字典精确命中前置：绝大多数 UI 文本是人工维护的字典键，O(1) 直查跳过代码特征正则链；
             // 仅大小写敏感精确键前置，未命中才走代码守卫与完整管线（大小写回退留在守卫之后）
@@ -395,7 +406,7 @@
             } else {
                 // 文本物理特征与代码语法防御（内核统一提供）：保护代码片段、路径与命令行
                 if (isCodeLikeText(valNorm)) return;
-                transRes = translateString(originalVal, node);
+                transRes = translateString(originalVal, containerEl, scope);
             }
             // 区分"未命中"（null）与"命中空译值"（品牌隐藏）：未命中保留原文，命中空译值允许清空
             const newVal = transRes === null ? originalVal : transRes;
@@ -428,13 +439,75 @@
         } catch (e) {}
     }
 
+    // 纯文本分片容器整体聚合翻译：React 常将 "No ", name, " yet" 拆成多个相邻 Text 节点，
+    // 从外层无子元素容器进入时先拼接还原整体文案并写入首节点、置空其余分片，防止首词 "No " 误译为 "否 "。
+    function tryCoalescePureTextElement(el, activeControl, scope) {
+        if (!el || el.childElementCount !== 0 || !el.childNodes || el.childNodes.length < 2) return false;
+        const textNodes = [];
+        for (let c = el.firstChild; c; c = c.nextSibling) {
+            if (c.nodeType === Node.TEXT_NODE) textNodes.push(c);
+        }
+        if (textNodes.length < 2) return false;
+        if (textNodes.every(t => translatedValues.get(t) === t.nodeValue)) return true;
+
+        const segs = textNodes.map(t => (
+            translatedValues.get(t) === t.nodeValue && origTextSegments.has(t)
+                ? origTextSegments.get(t)
+                : (t.nodeValue || '')
+        ));
+        const fullRaw = segs.join('');
+        const fullNorm = norm(fullRaw);
+        if (!fullNorm) return false;
+
+        if (fullNorm.toLowerCase().includes('pack.info')) {
+            if (el.getAttribute('translate') !== 'no') {
+                if (origSetAttr) origSetAttr.call(el, 'translate', 'no');
+                else el.setAttribute('translate', 'no');
+            }
+            return true;
+        }
+
+        const exactTrans = lookupExact(fullNorm);
+        let transRes;
+        if (exactTrans !== null) {
+            transRes = exactTrans;
+        } else {
+            if (isCodeLikeText(fullNorm)) return true;
+            transRes = translateString(fullRaw, el, scope);
+        }
+        if (transRes === null) return false;
+
+        const wsLead = fullRaw.match(/^\s+/);
+        const wsTrail = fullRaw.match(/\s+$/);
+        const finalVal = (wsLead ? wsLead[0] : '') + transRes + (wsTrail ? wsTrail[0] : '');
+        const primary = textNodes.find((_, idx) => segs[idx].length > 0) || textNodes[0];
+
+        isMutating = true;
+        try {
+            for (let i = 0; i < textNodes.length; i++) {
+                const tn = textNodes[i];
+                origTextSegments.set(tn, segs[i]);
+                const nextVal = tn === primary ? finalVal : '';
+                if (tn.nodeValue !== nextVal) tn.nodeValue = nextVal;
+                translatedValues.set(tn, nextVal);
+            }
+            if (finalVal !== fullRaw && activeControl && !activeControl.hasAttribute('data-ag-i18n-nowrap')) {
+                if (origSetAttr) origSetAttr.call(activeControl, 'data-ag-i18n-nowrap', '1');
+                else activeControl.setAttribute('data-ag-i18n-nowrap', '1');
+            }
+        } finally {
+            isMutating = false;
+        }
+        return true;
+    }
+
     // 自外向内整树扫描器：从已校验安全的节点逐层向下检查，遇到熔断容器整体切割不再探索子元素
     // Shadow DOM 一律不穿透不翻译（宿主在安全区时其自身属性照常翻译）
     function walkTopDown(el, scope, activeControl) {
         if (!el || el.nodeType !== Node.ELEMENT_NODE) return;
         if (isHardBlockedSelf(el, scope)) return;
 
-        translateElementAttrs(el);
+        translateElementAttrs(el, scope);
 
         const tag = el.tagName ? String(el.tagName).toUpperCase() : '';
         if (LEAF_ATTR_ONLY_TAGS.has(tag)) return;
@@ -443,11 +516,13 @@
         const nextControl = (typeof el.matches === 'function' && el.matches(CONTROL_SELECTOR)) ? el : activeControl;
         const inTitle = tag === 'TITLE';
 
+        if (!inTitle && tryCoalescePureTextElement(el, nextControl, childScope)) return;
+
         let child = el.firstChild;
         while (child) {
             if (child.nodeType === Node.TEXT_NODE) {
                 if (child.nodeValue && child.nodeValue.trim()) {
-                    translateTextNode(child, nextControl, inTitle);
+                    translateTextNode(child, el, nextControl, inTitle, childScope);
                 }
             } else if (child.nodeType === Node.ELEMENT_NODE) {
                 walkTopDown(child, childScope, nextControl);
@@ -472,7 +547,7 @@
                 const attrs = attrMap.get(el);
                 attrMap.delete(el);
                 if (attrs) {
-                    for (const attrName of attrs) translateOneAttr(el, attrName);
+                    for (const attrName of attrs) translateOneAttr(el, attrName, scope);
                 }
             }
 
@@ -495,13 +570,27 @@
             const nextControl = (typeof el.matches === 'function' && el.matches(CONTROL_SELECTOR)) ? el : activeControl;
             const inTitle = tag === 'TITLE';
 
+            if (!inTitle && el.childElementCount === 0 && el.childNodes && el.childNodes.length > 1) {
+                let hasDirtyTextChild = false;
+                for (let c = el.firstChild; c; c = c.nextSibling) {
+                    if (targetsSet.has(c)) {
+                        hasDirtyTextChild = true;
+                        break;
+                    }
+                }
+                if (hasDirtyTextChild && tryCoalescePureTextElement(el, nextControl, childScope)) {
+                    for (let c = el.firstChild; c; c = c.nextSibling) targetsSet.delete(c);
+                    return;
+                }
+            }
+
             let child = el.firstChild;
             while (child && (targetsSet.size > 0 || attrMap.size > 0)) {
                 if (child.nodeType === Node.TEXT_NODE) {
                     if (targetsSet.has(child)) {
                         targetsSet.delete(child);
                         if (child.nodeValue && child.nodeValue.trim()) {
-                            translateTextNode(child, nextControl, inTitle);
+                            translateTextNode(child, el, nextControl, inTitle, childScope);
                         }
                     }
                 } else if (child.nodeType === Node.ELEMENT_NODE) {

@@ -57,7 +57,9 @@ check('生成代码中 \b 不是退格符（动作白名单）', !js.includes(St
 check('生成代码已注入引擎版本号', js.includes('window.__AG_I18N_VERSION__') && !js.includes('__AG_I18N_VERSION__\''));
 const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 check('严格自外向内铁律：渲染引擎源码不含 .closest( 调用', !/\.closest\s*\(/.test(stripComments(rendererSrc)));
+check('严格自外向内铁律：内核源码不含 .closest( 调用', !/\.closest\s*\(/.test(stripComments(kernelSrc)));
 check('严格自外向内铁律：生成注入代码不含 .closest( 调用', !/\.closest\s*\(/.test(stripComments(js)));
+check('严格自外向内铁律：渲染引擎与内核源码均不含 .parentElement / .parentNode', !/\.(?:parentElement|parentNode)\b/.test(stripComments(rendererSrc)) && !/\.(?:parentElement|parentNode)\b/.test(stripComments(kernelSrc)));
 check('严格自外向内铁律：已彻底废弃 TreeWalker FILTER_REJECT', !/FILTER_REJECT/.test(stripComments(rendererSrc)));
 
 // ---------- 1. 生成代码语法 ----------
@@ -98,7 +100,7 @@ async function runEngine(html, engineJs) {
   check('普通文本 Link → 链接', $('#plainLink').textContent === '链接', JSON.stringify($('#plainLink').textContent));
   check('普通文本 Links → 链接', $('#plainLinks').textContent === '链接', JSON.stringify($('#plainLinks').textContent));
   check('普通文本 Passkeys → 通行密钥', $('#plainPasskeys').textContent === '通行密钥', JSON.stringify($('#plainPasskeys').textContent));
-  check('思考强度 High → 高', $('#plainHigh').textContent === '高', JSON.stringify($('#plainHigh').textContent));
+  check('模型推理档位 High 保持英文原样', $('#plainHigh').textContent === 'High', JSON.stringify($('#plainHigh').textContent));
   check('项目排序 Sort Projects → 项目排序', $('#plainSortProjects').textContent === '项目排序', JSON.stringify($('#plainSortProjects').textContent));
   check('button 控件 Save → 保存', $('#btn').textContent === '保存', JSON.stringify($('#btn').textContent));
   check('交付件内部代码 replace 坚决熔断不篡改', $('#artCode').textContent === 'replace', JSON.stringify($('#artCode').textContent));
@@ -703,7 +705,93 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
     ['Welcome back, Hao. Where should we pick up?', '欢迎回来，Hao。我们从哪里继续？'],
     ["Good to see you. What's next?", '很高兴再次见到你。接下来做什么？'],
     ['Claude Opus 5.5 Weekly Limit', 'Claude Opus 5.5 每周限额'],
-    ['3h limit', '3 小时配额限制']
+    ['3h limit', '3 小时配额限制'],
+    // 插件市场与个性化定制动态/新增规则
+    ['Connect to Google Workspace, including Docs, Sheets, Slides, Drive, Calendar, and Gmail.', '连接 Google Workspace，涵盖 Docs、Sheets、Slides、Drive、Calendar 与 Gmail。'],
+    ['Search, read, draft, and send emails in Gmail.', '在 Gmail 中搜索、阅读、起草与发送邮件。'],
+    ['Build applications and shell workflows with the Gemini Interactions API, Decisions API, Live API, and Gemini API CLI, including text, image, video, and speech generation, managed agents, and real-time multimodal streaming.', '使用 Gemini Interactions API、Decisions API、Live API 与 Gemini API CLI 构建应用及 Shell 工作流，支持文本、图像、视频与语音生成、托管智能体及实时多模态流式传输。'],
+    ['Plugins in Google Workspace', 'Google Workspace 分类下的插件'],
+    ['Plugins in More Plugins', '更多插件分类下的插件'],
+    ['Details for Gmail', 'Gmail 详情'],
+    ['Details for Chrome DevTools', 'Chrome 开发者工具 详情'],
+    ['Blocked: Authentication required', '已阻塞：需要进行身份认证'],
+    ['No apps found for "github".', '未找到与“github”匹配的应用。'],
+    // 自动化与调度页新增及动态规则
+    ['Uses your local files and tools. Schedules only.', '使用您的本地文件与工具。仅支持定时调度。'],
+    ['Every day', '每天'],
+    ['Every weekday', '每个工作日'],
+    ['Every week', '每周'],
+    ['Every hour', '每小时'],
+    ['Custom…', '自定义…'],
+    ['Instructions', '执行指令'],
+    ['Repeat every', '每'],
+    ['on the', '的第'],
+    ['No automations yet', '暂无自动化任务'],
+    ['No runs yet', '暂无运行记录'],
+    ['Daily at 9:00 AM', '每天 9:00 AM'],
+    ['Every 2 hours', '每隔 2 小时'],
+    ['Every 15 minutes on Monday', '每隔 15 分钟 (周一)'],
+    ['Step 1 of 3', '第 1 / 3 步'],
+    ['Keep: Custom', '保持：自定义 (Custom)'],
+    ['No automations match “daily”.', '未找到匹配“daily”的自动化任务。'],
+    ['An automation with the ID “my-job” already exists.', '已存在 ID 为 “my-job” 的自动化任务。'],
+    ['Created automation "daily".', '已创建自动化任务 “daily”。'],
+    ['Deleted "daily".', '已删除 “daily”。'],
+    ['Run daily now', '立即运行 daily'],
+    // 全量动态模板字面量与多行/弯引号归一化查找规则
+    ['Connect Notion', '连接 Notion'],
+    ['Disconnect Notion', '断开连接 Notion'],
+    ['Reconnect Notion', '重新连接 Notion'],
+    ['Delete side question: Why?', '删除旁路提问：Why?'],
+    ['Configure sqlite-mcp', '配置 sqlite-mcp'],
+    ['Connected to devbox', '已连接到 devbox'],
+    ["Couldn't connect to devbox", '无法连接到 devbox'],
+    ['Enabled "github".', '已启用 “github”。'],
+    ['Restarted "github".', '已重启 “github”。'],
+    ['Started "sync".', '已启动 “sync”。'],
+    ['Failed to update "my-task"', '更新 “my-task” 失败'],
+    ['Failed to save settings: Permission denied', '保存设置失败：Permission denied'],
+    ['Failed to clone project locally', '本地克隆项目失败'],
+    ['Cannot add folder: "C:\\bad" is not a valid folder location.', '无法添加文件夹：“C:\\bad”不是有效的文件夹位置。'],
+    ['Install folder "D:\\ext" is already in use', '安装文件夹“D:\\ext”已被占用'],
+    ['Remove devbox from Recent', '从最近记录中移除 devbox'],
+    ['Move to Group: Work', '移动到分组：Work'],
+    ['Search Google for "antigravity"', '使用 Google 搜索“antigravity”'],
+    ['System default (main)', '系统默认 (main)'],
+    ['Preview (Experimental)', '预览 (实验性)'],
+    ['my-host (Remote)', 'my-host (远程)'],
+    ['Detached at a1b2c3d', '游离于 a1b2c3d'],
+    ['Unfold lines 12-30', '展开第 12-30 行'],
+    ['Comment on page 3', '第 3 页上的评论'],
+    ['Bounding box on page 2', '第 2 页上的边界框'],
+    ['3 comments', '3 条评论'],
+    ['Show more (12)', '显示更多 (12)'],
+    ['Show submitted (4)', '显示已提交 (4)'],
+    ['Open flutter skill', '打开 flutter 技能'],
+    ['Open the Firebase plugin', '打开 Firebase 插件'],
+    ['Build with Google Plugins', '基于 Google 官方插件构建'],
+    ['Build with Partner Plugins', '使用 Partner 插件构建'],
+    ['A project with this name already exists.', '已存在同名的项目。'],
+    ['An automation with this name already exists on this computer. Run it remotely, or go back and rename it.', '本机上已存在同名的自动化任务。请改为远程运行，或返回并重命名。'],
+    ['No repositories found', '未找到仓库'],
+    ['No matching hosts', '无匹配的主机'],
+    ['No comments yet', '暂无评论'],
+    ['This page isn’t working', '此页面无法正常工作'],
+    ['Controls whether terminal commands require your approval before running.\n\nNote: A change to this setting will only apply to new messages sent to the agent. In-progress responses will use the previous setting value.', '控制终端命令在执行前是否需要您的审批确认。\n\n注意：对此设置的修改仅对后续发送给智能体的新消息生效，进行中的响应将继续沿用原设置。'],
+    // 更多插件栏与展开/收起及底部第三方工具免责声明
+    ['See more', '查看更多'],
+    ['See 5 more Plugins', '显示另外 5 个插件'],
+    ['See more in More Plugins', '在更多插件中查看更多'],
+    ['See less in More Plugins', '在更多插件中收起'],
+    ["Investigate incidents, check who's on call, and query logs, metrics, traces, errors and RUM in Better Stack. Build dashboards and manage uptime monitors.", '在 Better Stack 中排查故障、查看值班人员，并查询日志、指标、链路追踪、报错与 RUM 数据；同时可构建仪表盘并管理可用性监控。'],
+    ['The AI notepad for meetings. Connect to your meeting history and use your conversation context to get things done.', 'AI 会议纪要笔记本。关联历史会议记录，结合对话上下文高效推进工作任务。'],
+    ['Respond to and investigate incidents, manage on-call schedules and escalations, and write runbooks and skills. Bundles the official incident.io MCP server.', '响应与排查事故、管理值班轮换与升级流程，并编写运维手册 (Runbook) 与技能；内置官方 incident.io MCP 服务器。'],
+    ["Connect your agent to invideo's AI-native video editor. It trims, grades and mixes on a real timeline while you watch every change land.", '将您的智能体接入 invideo 原生 AI 视频剪辑器，在真实时间线上完成剪辑、调色与混音，每一处修改实时可见。'],
+    ['Real salaries and company levels from Levels.fyi: check if an offer is fair, compare offers, find jobs with pay shown and add your own salary.', '接入 Levels.fyi 真实薪酬与公司职级数据：评估 Offer 薪资是否合理、横向对比多个 Offer、查找标明薪资的职位，并提交您自己的薪酬记录。'],
+    ['SonarQube is the AI code quality and security verification platform used by millions of developers to catch bugs, vulnerabilities, and leaked secrets. This plugin enforces those standards in the agent coding loop: 7,500+ distinct issue types, secrets scanning, agentic analysis, and quality gates across 40+ languages.', 'SonarQube 是数百万开发者信赖的 AI 代码质量与安全验证平台，可用于捕获 Bug、安全漏洞与泄露密钥。此插件将在智能体编码闭环中强制执行这些标准：涵盖 40+ 种语言的 7,500+ 类问题检测、密钥扫描、智能体分析与质量门禁。'],
+    ['Turn an idea into a website, dashboard, report, or small web tool you can share. Build it in chat or bring your own work, and publish it with Spacefast.', '将灵感转化为可分享的网站、仪表盘、报告或实用小工具；可在对话中直接构建或导入现有作品，通过 Spacefast 一键发布。'],
+    ["Web search, content extraction, website crawling, URL discovery, and deep research for Antigravity via Tavily's hosted MCP server and skills.", '通过 Tavily 托管式 MCP 服务器与技能，为 Antigravity 提供网页检索、正文提取、站点抓取、URL 发现与深度研究能力。'],
+    ['Develop ideas with context and review documents with fresh eyes.', '依托上下文拓展创意构想，并以全新视角审阅文档内容。']
   ];
   const html = cases.map((c, i) => '<div id="dr' + i + '">' + c[0].replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join('');
   const dom = await runEngine(html);
@@ -713,6 +801,28 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
   });
   dom.window.close();
 
+  // 自动化调度编辑器（placeholder + 上下文介词 at/on）验证
+  const domAuto = await runEngine(
+    '<div data-testid="new-sidecar-modal">' +
+    '<input id="atitle" type="text" placeholder="Untitled" aria-label="Name">' +
+    '<div data-testid="automation-schedule-editor">' +
+    '<button data-testid="schedule-repeat">Every week</button>' +
+    '<span id="acon-on">on</span><button data-testid="schedule-weekday">Monday</button>' +
+    '<span id="acon-at">at</span><button data-testid="schedule-time">9:00 AM</button>' +
+    '</div>' +
+    '<textarea id="ainstr" placeholder="What should the agent do on each run? For example: summarize new bugs assigned to me and anything that changed overnight."></textarea>' +
+    '</div>' +
+    '<span id="plain-at">at</span><span id="plain-on">On</span>'
+  );
+  const da = domAuto.window.document;
+  check('自动化标题 placeholder Untitled → 无标题', da.getElementById('atitle').getAttribute('placeholder') === '无标题');
+  check('自动化指令 placeholder 翻译', da.getElementById('ainstr').getAttribute('placeholder') === '智能体在每次运行时应执行什么操作？例如：汇总指派给我的新 Bug 以及夜间发生的所有变更。');
+  check('调度行上下文 on → 在', da.getElementById('acon-on').textContent === '在', JSON.stringify(da.getElementById('acon-on').textContent));
+  check('调度行上下文 at → 于', da.getElementById('acon-at').textContent === '于', JSON.stringify(da.getElementById('acon-at').textContent));
+  check('非调度行孤立 at 保持英文不误伤', da.getElementById('plain-at').textContent === 'at', JSON.stringify(da.getElementById('plain-at').textContent));
+  check('常规 On 仍保持 开启', da.getElementById('plain-on').textContent === '开启', JSON.stringify(da.getElementById('plain-on').textContent));
+  domAuto.window.close();
+
   // 差异源标签组件汉化验证
   const domDiff = await runEngine('<span data-testid="diff-source-label">(<span>single edit</span>)</span><div class="whitespace-nowrap italic" title="GEMINI.md (single edit)">GEMINI.md (single edit)</div>');
   check('diff-source-label 差异源标签汉化', domDiff.window.document.querySelector('[data-testid="diff-source-label"]').textContent === '(单次修改)');
@@ -720,10 +830,39 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
   check('tab title 属性差异源汉化', domDiff.window.document.querySelector('div.whitespace-nowrap.italic').getAttribute('title') === 'GEMINI.md (单次修改)');
   domDiff.window.close();
 
-  // 'to' 节点按父级上下文翻译（pattern：node.parentElement 依赖分支，父元素自身须含 git 上下文词）
+  // 'to' 节点按父级上下文翻译（外层容器自身须含 git 上下文词，由自顶向下传入）
   const domTo = await runEngine('<div id="tohost">Commit 5 file changes <span id="tox">to<b>master</b></span></div>');
-  check('独立 to 节点按父级 git 上下文译为 至', domTo.window.document.getElementById('tox').textContent === '至master', JSON.stringify(domTo.window.document.getElementById('tox').textContent));
+  check('独立 to 节点按外层 git 上下文译为 至', domTo.window.document.getElementById('tox').textContent === '至master', JSON.stringify(domTo.window.document.getElementById('tox').textContent));
   domTo.window.close();
+
+  // React 分片纯文本容器自顶向下聚合翻译 & 动态重渲染更新验证
+  const domSplit = await runEngine(
+    '<p id="co1">No <!-- -->automations<!-- --> yet</p>' +
+    '<p id="co2">No <!-- -->automations<!-- --> match “<!-- -->demo<!-- -->”.</p>' +
+    '<div id="co-mix">No <strong>Save</strong></div>'
+  );
+  const ds = domSplit.window.document;
+  check('分片纯文本整体聚合: No automations yet → 暂无自动化任务', ds.getElementById('co1').textContent === '暂无自动化任务', JSON.stringify(ds.getElementById('co1').textContent));
+  check('分片纯文本整体聚合: No automations match “demo”.', ds.getElementById('co2').textContent === '未找到匹配“demo”的自动化任务。', JSON.stringify(ds.getElementById('co2').textContent));
+  // 模拟 React 只更新查询词分片文本节点（demo → prod），其余文本节点沿用原始分段缓存
+  const co2Texts = Array.from(ds.getElementById('co2').childNodes).filter(n => n.nodeType === 3);
+  co2Texts[co2Texts.length - 2].nodeValue = 'prod';
+  await tick();
+  check('分片容器单分片动态更新后仍完整重组翻译', ds.getElementById('co2').textContent === '未找到匹配“prod”的自动化任务。', JSON.stringify(ds.getElementById('co2').textContent));
+  check('混合容器内带尾空格限定词 "No " 不误翻为 "否 "', ds.getElementById('co-mix').textContent === 'No 保存', JSON.stringify(ds.getElementById('co-mix').textContent));
+  domSplit.window.close();
+
+  // 第三方工具底部隐私声明（含内嵌隐私政策 URL 链接）DOM 渲染验证
+  const domDisclaimer = await runEngine(
+    '<p id="tpd" data-testid="third-party-tools-disclaimer">Google does not control the availability or functionality of third party developer tools. Your data from third party developer tools connected to your Antigravity instance may be shared with Google. Google will protect any such data in accordance with the Google Privacy Policy, found here: <span><a href="https://policies.google.com/privacy">https://policies.google.com/privacy</a></span></p>'
+  );
+  const tpdText = domDisclaimer.window.document.getElementById('tpd').textContent;
+  check(
+    '第三方开发工具底部声明与内嵌链接完整渲染',
+    tpdText === 'Google 无法控制第三方开发工具的可用性或功能。您从连接到 Antigravity 实例的第三方开发工具产生的相关数据可能会共享给 Google。Google 将按照此处所述的《Google 隐私权政策》保护此类数据： https://policies.google.com/privacy',
+    JSON.stringify(tpdText)
+  );
+  domDisclaimer.window.close();
 }
 
 // 2.18 字典精确命中前置：代码样字典键在文本节点路径激活（历史死词条复活）；
@@ -781,15 +920,20 @@ console.log('\n[2.20] v44.9.1 DOM 层次与严格自外向内熔断');
     '  <div data-testid="user-message-actions"><button id="ua-retry">Retry</button></div>',
     '  <div data-testid="side-question-followup-user"><span id="sq-txt">Open</span></div>',
     '  <div data-testid="comment-card-text"><span id="cc-txt">Settings</span></div>',
+    '  <div data-testid="pill-comment-anchor-text"><span id="pc-txt">Save</span></div>',
     '  <div data-testid="breadcrumb-segment"><span id="bc-txt">Open</span></div>',
     // 侧栏会话行、项目头、悬浮卡、文件树
     '  <div data-testid="conversation-row-sidebar">',
     '    <a id="row-a" aria-label="Settings"><div class="grow min-w-0"><span id="row-title">Save</span></div></a>',
     '    <input id="row-edit" data-testid="inline-edit-input" placeholder="Settings">',
+    '    <input id="row-rename" data-testid="rename-conversation-input" placeholder="Save">',
     '    <div class="shrink-0"><button id="row-del">Delete</button><span id="row-time">3h</span></div>',
     '  </div>',
     '  <button data-testid="project-header"><span id="ph-name" class="truncate">Save</span></button>',
-    '  <div data-hover-card-popup="true"><div id="hc-title" class="line-clamp-3">Settings</div><span id="hc-fork">Forked from my-chat</span></div>',
+    '  <div data-testid="project-selector-item"><span id="psi-name" class="truncate">Open</span><button id="psi-set">Project Settings</button></div>',
+    '  <div data-testid="ssh-host-project-item"><span id="ssh-name">Settings</span></div>',
+    '  <div data-testid="project-selector-github-repo-item"><span id="gh-repo">Save</span></div>',
+    '  <div data-hover-card-popup="true"><div id="hc-title" class="line-clamp-3">Settings</div><div id="hc-title2" data-testid="hover-card-title">Save</div><span id="hc-fork">Forked from my-chat</span></div>',
     '  <div data-testid="tab-file-tree-sidebar"><span id="ft-hdr">Workspace</span><input id="ft-in" placeholder="Search"><div role="tree"><span id="ft-node">Settings</span></div></div>',
     // Diff 行内容与评论按钮共存、命令终端输出与标签页共存
     '  <div class="code-line"><span id="ln-num" class="line-number">12</span><span id="ln-code" class="line-content">Settings</span><button id="ln-cmt" title="Add inline comment">+</button></div>',
@@ -810,13 +954,15 @@ console.log('\n[2.20] v44.9.1 DOM 层次与严格自外向内熔断');
   check('user-message 外层 You said 翻译', $('u-sr').textContent === '你说', $('u-sr').textContent);
   check('user-message-bubble / user-message-content 整树切割', $('ub-txt').textContent === 'Settings' && $('uc-txt').textContent === 'Save');
   check('user-message-actions 操作栏正常翻译', $('ua-retry').textContent === '重试', $('ua-retry').textContent);
-  check('side-question-followup-user / comment-card-text / breadcrumb-segment 全切', $('sq-txt').textContent === 'Open' && $('cc-txt').textContent === 'Settings' && $('bc-txt').textContent === 'Open');
+  check('side-question-followup-user / comment-card-text / pill-comment-anchor-text / breadcrumb-segment 全切', $('sq-txt').textContent === 'Open' && $('cc-txt').textContent === 'Settings' && $('pc-txt').textContent === 'Save' && $('bc-txt').textContent === 'Open');
 
   check('conversation-row <a> 属性与 .grow.min-w-0 全切', $('row-a').getAttribute('aria-label') === 'Settings' && $('row-title').textContent === 'Save');
-  check('conversation-row 重命名输入框 inline-edit-input 属性切割', $('row-edit').getAttribute('placeholder') === 'Settings');
+  check('conversation-row 重命名输入框 inline-edit-input / rename-conversation-input 属性切割', $('row-edit').getAttribute('placeholder') === 'Settings' && $('row-rename').getAttribute('placeholder') === 'Save');
   check('conversation-row 右侧 .shrink-0 按钮与时间仍翻译', $('row-del').textContent === '删除' && $('row-time').textContent === '3小时前');
   check('project-header 内 truncate 项目名不翻译', $('ph-name').textContent === 'Save');
-  check('hover-card-popup 标题不翻译，下方派生状态翻译', $('hc-title').textContent === 'Settings' && $('hc-fork').textContent === '派生自 my-chat');
+  check('project-selector-item 内 truncate 项目名切割而外层按钮翻译', $('psi-name').textContent === 'Open' && $('psi-set').textContent === '项目设置');
+  check('ssh-host / github-repo 条目整树切割', $('ssh-name').textContent === 'Settings' && $('gh-repo').textContent === 'Save');
+  check('hover-card-popup 标题不翻译，下方派生状态翻译', $('hc-title').textContent === 'Settings' && $('hc-title2').textContent === 'Save' && $('hc-fork').textContent === '派生自 my-chat');
   check('tab-file-tree-sidebar 头部 Workspace 与筛选框翻译，[role=tree] 全切', $('ft-hdr').textContent === '工作区' && $('ft-in').getAttribute('placeholder') === '搜索' && $('ft-node').textContent === 'Settings');
 
   check('Diff .line-content 切割，同行行内评论按钮 title 正常翻译', $('ln-code').textContent === 'Settings' && $('ln-cmt').getAttribute('title') === '添加行内评论');
