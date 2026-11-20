@@ -322,5 +322,18 @@
   "Turn On Project Feature": "启用项目特性",
   "Turn Off Project Feature": "停用项目特性",
   "Toggle Side Panel": "切换侧边面板",
-  "Toggle Maximize Side Panel": "切换最大化侧边面板"
+  "Toggle Maximize Side Panel": "切换最大化侧边面板",
+  "Choose another SSH config file": "选择其他 SSH 配置文件",
+  "Could not restart the SSH server": "无法重启 SSH 服务端",
+  "Reconnect first, then stop its server.": "请先重新连接，然后再停止其服务端。",
+  "Microphone access": "麦克风访问权限",
+  "Shared home directory": "共享主目录",
+  "Restart SSH server": "重启 SSH 服务端",
+  "Choose Another File…": "选择其他文件…",
+  "Don't Allow": "不允许",
+  "Take Over": "接管",
+  "AGY Desktop HUD": "Antigravity 桌面悬浮窗",
+  "AGY is controlling your Mac": "Antigravity 正在控制您的 Mac",
+  "Asked again: your last answer may not have worked.": "再次询问：您上一次的输入可能未生效。",
+  "That's too long.": "输入内容过长。"
 }

@@ -359,9 +359,18 @@ const RENDERER_INJECTION_CODE = RENDERER_CODE_PLACEHOLDER;
 if (electron.app) {
     electron.app.on('web-contents-created', (_event, webContents) => {
         if (!webContents) return;
+        // 2.33.0 安全隔离：内置浏览器标签页（WebContentsView / <webview>）与 scriptJail 均运行在独立隔离分区，
+        // 而 Hub 主界面（含三层 WebContentsView、安装向导、SSH 弹窗、HUD 等）均运行在 defaultSession；
+        // 跳过 webview 与非 defaultSession 隔离分区，防止汉化引擎误注入用户预览的 localhost 开发页面或脚本沙箱。
+        try {
+            if (typeof webContents.getType === 'function' && webContents.getType() === 'webview') return;
+            const defaultSession = electron.session && electron.session.defaultSession;
+            if (defaultSession && webContents.session && webContents.session !== defaultSession) return;
+        } catch (_) {}
         webContents.on('dom-ready', () => {
             try {
                 const url = (typeof webContents.getURL === 'function' ? webContents.getURL() : '') || '';
+                if (!url || url === 'about:blank') return;
                 // 仅对 Antigravity 客户端本地核心窗口注入，跳过 DevTools、外部 Webview / OAuth 登录弹窗
                 if (url.startsWith('http://') || url.startsWith('https://')) {
                     try {

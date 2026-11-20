@@ -796,7 +796,32 @@ console.log('\n[2.17] 动态句式规则全量覆盖');
     ['Weekly limit, resets in 6d 21h', '每周配额限制，6天 21小时后重置'],
     ['Daily limit, resets in 4h 5m', '每日限额，4小时 5分钟后重置'],
     ['5h limit, resets in 2h 30m', '5 小时配额限制，2小时 30分钟后重置'],
-    ['Weekly limit, resets in <1m', '每周配额限制，不到 1 分钟后重置']
+    ['Weekly limit, resets in <1m', '每周配额限制，不到 1 分钟后重置'],
+    // 配额分组悬停提示 & Git Push/Amend 动作状态与气泡
+    ['Models within this group: Gemini 4 Hydrogen, Gemini 3.8 Flash', '此配额组包含模型：Gemini 4 Hydrogen, Gemini 3.8 Flash'],
+    ['Models within this group: Claude Opus 5.5, Claude Sonnet 5.5, GPT-OSS 120B', '此配额组包含模型：Claude Opus 5.5, Claude Sonnet 5.5, GPT-OSS 120B'],
+    ['For paid Pro plans, Argon quota is separate. Higher Argon quota (included as part of the larger Gemini quota bucket) is available on Ultra plans.', '对于付费 Pro 方案，Argon 配额独立计算；升级至 Ultra 方案可获得更高的 Argon 配额（计入更大的 Gemini 总配额池）。'],
+    ['Pushing...', '正在推送...'],
+    ['Push 1 commit to origin/main', '将 1 个提交推送到 origin/main'],
+    ['Push 3 commits to origin/feat', '将 3 个提交推送到 origin/feat'],
+    ['Pushed 2 commits to origin/main.', '已将 2 个提交推送到 origin/main。'],
+    ['Publish feat/i18n to origin', '将 feat/i18n 发布到 origin'],
+    ['Committed to main.', '已提交到 main。'],
+    ['Amended commit on main.', '已修补 main 上的提交。'],
+    ['Amend staged changes into the current commit. This commit is already pushed; amending will require a force push.', '将暂存的更改修补到当前提交。此提交已推送至远程；修补提交将需要强制推送 (force push)。'],
+    // 三元条件 UI 属性与动态模板补全回归
+    ['Message this chat', '向此会话发送消息'],
+    ['Search conversations, commands, and code...', '搜索会话、命令与代码...'],
+    ['Pin Tab', '固定标签页'],
+    ['Disable Word Wrap (Alt+Z)', '禁用自动换行 (Alt+Z)'],
+    ['Hide devbox from this list', '从列表中隐藏 devbox'],
+    ['Multiple markers near page 4', '第 4 页附近有多个标记'],
+    ['Open Subagent: Helper (Explore)', '打开子智能体：Helper (Explore)'],
+    ['Open conversation my-chat', '打开会话 my-chat'],
+    ['Open in VS Code', '在 VS Code 中打开'],
+    ['Set up GitHub', '配置 GitHub'],
+    ['Preview (unavailable)', '预览 (不可用)'],
+    ['Gemini (Default)', 'Gemini (默认)']
   ];
   const html = cases.map((c, i) => '<div id="dr' + i + '">' + c[0].replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join('');
   const dom = await runEngine(html);
@@ -1249,6 +1274,344 @@ const menuTrap = '// ==========================================\nconst a = 1;\n/
 const menuTrapCleaned = eng.cleanMenuJsContent(menuTrap);
 check('cleanMenuJsContent 定位最近起始标记', !menuTrapCleaned.includes('translateMenu(menu.items);') && menuTrapCleaned.includes('const a = 1;') && !menuTrapCleaned.includes('const b = 2;') && menuTrapCleaned.includes('const c = 3;'), JSON.stringify(menuTrapCleaned));
 check('cleanMainJsContent 移除 require', eng.cleanMainJsContent("'use strict';\nrequire('./antigravity_i18n_core.js');\napp.run();") === "'use strict';\napp.run();");
+
+// ---------- 9. Antigravity 2.33.0 自外向内新边界、分片回滚、Session 隔离与动态规则 ----------
+console.log('\n[9] Antigravity 2.33.0 DOM 边界、分片回滚、Session 隔离与动态模板');
+{
+  const html233 = `
+    <div id="v233-lsp" data-testid="lsp-symbol-hover-card">
+      <div data-testid="lsp-hover-signature"><span>Cancel</span></div>
+      <div data-testid="lsp-hover-body"><span>Settings</span></div>
+    </div>
+    <ul>
+      <li>
+        <p id="v233-tr-text" data-testid="transcript-line-text">Save Settings</p>
+        <button id="v233-tr-copy" aria-label="Copy transcript">Copy transcript</button>
+      </li>
+    </ul>
+    <div id="v233-branch-wrap">
+      <span id="v233-branch-pill" data-testid="branch-pill-label">Settings</span>
+      <div id="v233-branch-repo" data-testid="branch-repo-label"><span>Open</span></div>
+      <div data-testid="branch-option">
+        <span id="v233-branch-opt-name" class="truncate">Save</span>
+        <span id="v233-branch-opt-desc">No longer available</span>
+      </div>
+      <div id="v233-jj-prev" data-testid="jj-previous-worktree-option"><span class="truncate">Settings</span></div>
+    </div>
+    <div id="v233-file-hdr">
+      <span id="v233-file-name" data-testid="file-title-name">Settings</span>
+      <span id="v233-file-badge" data-testid="file-title-badge">Modified</span>
+    </div>
+    <div id="v233-auto-row">
+      <div id="v233-auto-name" data-testid="automation-name">Cancel</div>
+      <button id="v233-auto-start">Start Automation</button>
+    </div>
+    <div id="v233-browser">
+      <div id="v233-url" data-testid="browser-url-display"><span>https</span><span>://</span><span>example.com</span></div>
+      <span id="v233-dl-dir" data-testid="builtin-browser-download-dir-value">Downloads</span>
+    </div>
+    <div id="v233-quote-pill" data-testid="side-question-quote-pill"><span>Settings</span></div>
+    <div id="v233-doc-chip" data-testid="user-message-document-chip"><span>Open</span></div>
+    <span id="v233-ssh-lbl" data-testid="ssh-host-label"><span>SSH: Save</span></span>
+    <div data-testid="ssh-connect-host-option">
+      <span id="v233-ssh-host" class="truncate">Settings</span>
+      <span id="v233-ssh-badge">Connected</span>
+    </div>
+    <span id="v233-term-cwd" data-testid="terminal-cwd-t1"><bdi>Settings</bdi></span>
+    <label id="v233-gh-opt" data-testid="github-repo-option-r1"><span class="truncate">Settings</span></label>
+    <div id="v233-gcp-opt" data-testid="gcp-project-combobox-option-p1"><span>Settings</span></div>
+    <div id="v233-fm" data-testid="markdown-frontmatter"><dt>Settings</dt><dd>Cancel</dd></div>
+    <div data-testid="artifact-card">
+      <div id="v233-art-hdr" data-testid="artifact-card-header"><span>Settings</span><span class="line-clamp-3">Cancel</span></div>
+      <div><button id="v233-art-btn">Open</button></div>
+    </div>
+    <div id="v233-coord">
+      <span id="v233-coord-title" data-testid="coordinator-card-title">Settings</span>
+      <div id="v233-coord-line" data-testid="coordinator-card-latest-line">Cancel</div>
+      <button id="v233-coord-stop" title="Stop Subagent">Stop</button>
+    </div>
+    <div data-hover-card-popup="">
+      <div id="v233-hc-sub" data-testid="hover-card-subtitle">Settings</div>
+      <div id="v233-hc-desc" data-testid="hover-card-description">Cancel</div>
+      <a id="v233-hc-link" data-testid="hover-card-link">Open</a>
+    </div>
+    <div id="v233-cp-title" data-testid="context-provider-hover-card-title">Settings</div>
+    <div id="v233-cp-desc" data-testid="context-provider-hover-card-description">Cancel</div>
+    <div data-testid="conversation-row-pinned">
+      <div id="v233-conv-title" class="grow min-w-0">Settings</div>
+      <button id="v233-conv-btn">Pin</button>
+    </div>
+    <span id="v233-subagent-count"></span>
+    <div id="v233-coalesce-rollback"></div>
+    <div id="v233-dyn">
+      <p id="v233-d1">3 cookies</p>
+      <p id="v233-d2">Delete cookies for example.com</p>
+      <p id="v233-d3">The preview did not respond on port 3000.</p>
+      <p id="v233-d4">Plan, 2 of 5 steps done</p>
+      <p id="v233-d5">Message queued. 2 messages in queue.</p>
+      <p id="v233-d6">Conflicts with "New Window" (press Enter to replace)</p>
+      <p id="v233-d7">Stop the Antigravity server on devbox?</p>
+      <p id="v233-d8">devbox is running server 2.32.0; this app is 2.33.0. Restart the server now?</p>
+      <p id="v233-d9">Sign in to your organization for corp-box?</p>
+      <p id="v233-d10">Yes, allow downloads from example.com in this conversation</p>
+      <p id="v233-d11">4 tools disabled</p>
+      <p id="v233-d12">Browsing Data</p>
+      <p id="v233-d13">Cookies by Site</p>
+      <p id="v233-d14">Keybinding Scheme</p>
+      <p id="v233-d15">Bundles</p>
+      <p id="v233-d16">2/5 steps</p>
+      <p id="v233-d17">Show 3 more subagents</p>
+      <p id="v233-d18">Model unavailable, retrying (attempt 1/3)</p>
+      <p id="v233-d19">12 / 50 rows</p>
+      <p id="v233-d20">Fold lines 10-25</p>
+      <p id="v233-d21">devbox still runs Antigravity server 2.32.0.</p>
+    </div>
+  `;
+  const dom233 = await runEngine(html233);
+  const d = dom233.window.document;
+
+  // 构造 subagent-node 5 分片纯文本容器："(2 subagents)"
+  const subCnt = d.getElementById('v233-subagent-count');
+  subCnt.appendChild(d.createTextNode('('));
+  subCnt.appendChild(d.createTextNode('2'));
+  subCnt.appendChild(d.createTextNode(' subagent'));
+  subCnt.appendChild(d.createTextNode('s'));
+  subCnt.appendChild(d.createTextNode(')'));
+
+  // 构造纯文本分片聚合后回滚场景
+  const rb = d.getElementById('v233-coalesce-rollback');
+  const rb1 = d.createTextNode('No ');
+  const rb2 = d.createTextNode('plugins');
+  const rb3 = d.createTextNode(' yet');
+  rb.appendChild(rb1);
+  rb.appendChild(rb2);
+  rb.appendChild(rb3);
+  await tick();
+
+  // 校验所有 2.33.0 新增硬熔断容器均完整保留原文
+  check('2.33.0 硬切：lsp-symbol-hover-card 整卡免翻', d.getElementById('v233-lsp').textContent.includes('Cancel') && d.getElementById('v233-lsp').textContent.includes('Settings'));
+  check('2.33.0 硬切：transcript-line-text 语音转录原文免翻', d.getElementById('v233-tr-text').textContent === 'Save Settings');
+  check('2.33.0 放行：transcript 同级复制按钮正常翻译', d.getElementById('v233-tr-copy').textContent === '复制转录文本' && d.getElementById('v233-tr-copy').getAttribute('aria-label') === '复制转录文本');
+  check('2.33.0 硬切：branch-pill-label 分支名免翻', d.getElementById('v233-branch-pill').textContent === 'Settings');
+  check('2.33.0 硬切：branch-repo-label 仓库名免翻', d.getElementById('v233-branch-repo').textContent === 'Open');
+  check('2.33.0 分层下推：branch-option 仅切内部 truncate 分支名，放行 disabledReason', d.getElementById('v233-branch-opt-name').textContent === 'Save' && d.getElementById('v233-branch-opt-desc').textContent === '已下架');
+  check('2.33.0 硬切：jj-previous-worktree-option 免翻', d.getElementById('v233-jj-prev').textContent === 'Settings');
+  check('2.33.0 硬切/放行：file-title-name 免翻，同级 file-title-badge 正常翻译', d.getElementById('v233-file-name').textContent === 'Settings' && d.getElementById('v233-file-badge').textContent === '已修改');
+  check('2.33.0 硬切/放行：automation-name 免翻，同级按钮正常翻译', d.getElementById('v233-auto-name').textContent === 'Cancel' && d.getElementById('v233-auto-start').textContent === '启动自动化');
+  check('2.33.0 硬切：browser-url-display 与 download-dir-value 免翻', d.getElementById('v233-url').textContent === 'https://example.com' && d.getElementById('v233-dl-dir').textContent === 'Downloads');
+  check('2.33.0 硬切：side-question-quote-pill / user-message-document-chip 免翻', d.getElementById('v233-quote-pill').textContent === 'Settings' && d.getElementById('v233-doc-chip').textContent === 'Open');
+  check('2.33.0 硬切/下推：ssh-host-label 与 ssh-connect-host-option 主机名免翻，Connected 放行', d.getElementById('v233-ssh-lbl').textContent === 'SSH: Save' && d.getElementById('v233-ssh-host').textContent === 'Settings' && d.getElementById('v233-ssh-badge').textContent === '已连接');
+  check('2.33.0 硬切：terminal-cwd-* / github-repo-option-* / gcp-project-combobox-option-* / markdown-frontmatter 免翻',
+    d.getElementById('v233-term-cwd').textContent === 'Settings' &&
+    d.getElementById('v233-gh-opt').textContent === 'Settings' &&
+    d.getElementById('v233-gcp-opt').textContent === 'Settings' &&
+    d.getElementById('v233-fm').textContent === 'SettingsCancel');
+  check('2.33.0 硬切/放行：artifact-card-header 免翻，同级 Open 按钮正常翻译', d.getElementById('v233-art-hdr').textContent === 'SettingsCancel' && d.getElementById('v233-art-btn').textContent === '打开');
+  check('2.33.0 硬切/放行：coordinator 标题与最新行免翻，停止按钮放行', d.getElementById('v233-coord-title').textContent === 'Settings' && d.getElementById('v233-coord-line').textContent === 'Cancel' && d.getElementById('v233-coord-stop').textContent === '停止');
+  check('2.33.0 硬切/放行：hover-card 副标题/描述与 context-provider 卡片免翻，链接放行',
+    d.getElementById('v233-hc-sub').textContent === 'Settings' &&
+    d.getElementById('v233-hc-desc').textContent === 'Cancel' &&
+    d.getElementById('v233-hc-link').textContent === '打开' &&
+    d.getElementById('v233-cp-title').textContent === 'Settings' &&
+    d.getElementById('v233-cp-desc').textContent === 'Cancel');
+  check('2.33.0 通配下推：conversation-row-pinned 标题列切割，按钮放行', d.getElementById('v233-conv-title').textContent === 'Settings' && d.getElementById('v233-conv-btn').textContent === '置顶');
+
+  // 5 分片纯文本聚合校验
+  check('2.33.0 分片聚合：subagent-node 5 分片 "(2 subagents)" → "(2 个子智能体)"', subCnt.textContent === '(2 个子智能体)', JSON.stringify(subCnt.textContent));
+
+  // 纯文本分片回滚校验：更新为不可译文本后应完整还原各分片且无旧译文残留
+  check('2.33.0 分片聚合初态：No plugins yet 已聚合翻译', /暂无/.test(rb.textContent), JSON.stringify(rb.textContent));
+  rb2.nodeValue = 'CustomAlpha';
+  rb3.nodeValue = ' unmatched tail';
+  await tick();
+  check('2.33.0 分片回滚：更新为不可译文本后无损还原 "No CustomAlpha unmatched tail"', rb.textContent === 'No CustomAlpha unmatched tail', JSON.stringify(rb.textContent));
+  // 未命中文本节点带首尾空格回归：绝不把首尾空格拼接翻倍
+  const wsEl = d.createElement('button');
+  wsEl.appendChild(d.createTextNode(' UnmatchedPhraseXYZ '));
+  d.body.appendChild(wsEl);
+  await tick();
+  check('2.33.0 空格保真回归：未命中文本首尾空格不翻倍且不误打 nowrap', wsEl.textContent === ' UnmatchedPhraseXYZ ' && !wsEl.hasAttribute('data-ag-i18n-nowrap'), JSON.stringify(wsEl.textContent));
+
+  // 2.33.0 动态句式与新词条校验
+  check('2.33.0 动态：3 cookies', d.getElementById('v233-d1').textContent === '3 个 Cookie', d.getElementById('v233-d1').textContent);
+  check('2.33.0 动态：Delete cookies for', d.getElementById('v233-d2').textContent === '删除 example.com 的 Cookie', d.getElementById('v233-d2').textContent);
+  check('2.33.0 动态：preview did not respond on port', d.getElementById('v233-d3').textContent === '预览服务未在端口 3000 上响应。', d.getElementById('v233-d3').textContent);
+  check('2.33.0 动态：Plan, 2 of 5 steps done', d.getElementById('v233-d4').textContent === '计划，已完成 2 / 5 步', d.getElementById('v233-d4').textContent);
+  check('2.33.0 动态：Message queued', d.getElementById('v233-d5').textContent === '消息已加入队列。队列中共有 2 条消息。', d.getElementById('v233-d5').textContent);
+  check('2.33.0 动态：Conflicts with ... replace', d.getElementById('v233-d6').textContent === '与“New Window”冲突（按 Enter 替换）', d.getElementById('v233-d6').textContent);
+  check('2.33.0 动态：Stop the Antigravity server on', d.getElementById('v233-d7').textContent === '是否停止 devbox 上的 Antigravity 服务？', d.getElementById('v233-d7').textContent);
+  check('2.33.0 动态：server version mismatch', d.getElementById('v233-d8').textContent === 'devbox 正在运行服务端 2.32.0；当前应用版本为 2.33.0。是否立即重启服务端？', d.getElementById('v233-d8').textContent);
+  check('2.33.0 动态：Sign in to your organization for', d.getElementById('v233-d9').textContent === '是否为 corp-box 登录您的组织账号？', d.getElementById('v233-d9').textContent);
+  check('2.33.0 动态：Yes, allow downloads in conversation', d.getElementById('v233-d10').textContent === '是，在此会话中允许从 example.com 下载', d.getElementById('v233-d10').textContent);
+  check('2.33.0 动态：4 tools disabled', d.getElementById('v233-d11').textContent === '4 个工具已禁用', d.getElementById('v233-d11').textContent);
+  check('2.33.0 静态：Browsing Data / Cookies by Site / Keybinding Scheme / Bundles',
+    d.getElementById('v233-d12').textContent === '浏览数据' &&
+    d.getElementById('v233-d13').textContent === '按站点管理 Cookie' &&
+    d.getElementById('v233-d14').textContent === '快捷键方案' &&
+    d.getElementById('v233-d15').textContent === '插件包');
+  check('2.33.0 动态：2/5 steps / Show 3 more subagents / Model unavailable / rows / Fold lines / still runs',
+    d.getElementById('v233-d16').textContent === '2/5 步' &&
+    d.getElementById('v233-d17').textContent === '显示另外 3 个子智能体' &&
+    d.getElementById('v233-d18').textContent === '模型不可用，正在重试 (第 1/3 次尝试)' &&
+    d.getElementById('v233-d19').textContent === '12 / 50 行' &&
+    d.getElementById('v233-d20').textContent === '折叠第 10-25 行' &&
+    d.getElementById('v233-d21').textContent === 'devbox 仍在运行 Antigravity 服务端 2.32.0。');
+
+  // 流式硬熔断子树增量剪枝 + 脱树节点预清理回归：先挂载再立即卸载 + 向 markdown-root 持续写文本，不得误翻且不影响同级安全区
+  const mdRoot = d.createElement('div');
+  mdRoot.setAttribute('data-markdown-root', '');
+  const mdSpan = d.createElement('span');
+  mdSpan.textContent = 'Settings';
+  mdRoot.appendChild(mdSpan);
+  const safeSibling = d.createElement('div');
+  safeSibling.textContent = 'Save';
+  const transient = d.createElement('div');
+  transient.textContent = 'Cancel';
+  d.body.appendChild(mdRoot);
+  d.body.appendChild(transient);
+  d.body.removeChild(transient);
+  d.body.appendChild(safeSibling);
+  mdSpan.firstChild.nodeValue = 'Cancel';
+  await tick();
+  check('2.33.0 剪枝回归：熔断子树流式变更保持原文且不阻塞同级安全区翻译', mdSpan.textContent === 'Cancel' && safeSibling.textContent === '保存');
+
+  dom233.window.close();
+
+  // 2.33.0 SSH Host 子菜单、连接弹窗、项目选择器与连接进度回归
+  {
+    const htmlSsh = `
+      <div id="ssh-sub-wrap">
+        <div data-testid="project-selector-ssh-host-search">
+          <input id="ssh-search-inp" type="text" placeholder="Search Hosts\u2026" aria-label="Search Hosts\u2026">
+        </div>
+        <div id="ssh-empty" class="text-sm px-2 py-2 text-muted-foreground">No hosts in ~/.ssh/config yet</div>
+        <button id="ssh-conn-btn" data-testid="project-selector-connect-ssh-host"><span>Connect to SSH Host\u2026</span></button>
+        <input id="rem-search-inp" type="text" placeholder="Search Remote\u2026" aria-label="Search Remote\u2026">
+        <div id="rem-empty-proj">No remote projects</div>
+        <div id="rem-empty-ws">No remote workspaces</div>
+        <button id="hid-1">1 hidden host</button>
+        <button id="hid-n">3 hidden hosts</button>
+        <button id="mach-trig" data-testid="project-selector-machine-trigger-cloud">cloud</button>
+      </div>
+      <div data-testid="ssh-connect-dialog">
+        <p id="ssh-dlg-intro">Enter [user@]host[:port], or pick a host from your SSH config.<!-- --> Then create the project in its window.</p>
+        <input id="ssh-host-inp" data-testid="ssh-connect-host-input" placeholder="user@host:port" aria-label="SSH host">
+        <p id="ssh-dlg-val" data-testid="ssh-connect-validation">A host can't contain spaces.</p>
+        <div data-testid="ssh-config-file">
+          <span id="ssh-cfg-def" data-testid="ssh-config-file-name">~/.ssh/config (default)</span>
+          <span id="ssh-cfg-cust" data-testid="ssh-config-file-name" tabindex="0">work</span>
+        </div>
+        <div id="ssh-grp-cust" data-testid="ssh-connect-host-group-label">SSH Config (my_conf)</div>
+        <p id="ssh-no-cust">No hosts in <!-- -->my_conf<!-- --> yet. Type one above.</p>
+        <div id="ssh-prog-list">
+          <span id="p-conn-h">Connecting to devbox\u2026</span>
+          <span id="p-conn-s">Connecting to the Antigravity server on devbox\u2026</span>
+          <span id="p-up-s">Uploading the Antigravity server to devbox\u2026</span>
+          <span id="p-wait-i">Waiting for another window to finish installing on devbox\u2026</span>
+          <span id="p-wait-a">Waiting for your answer\u2026</span>
+          <span id="p-chk-h">Checking whether another host still runs your Antigravity server\u2026</span>
+        </div>
+      </div>
+    `;
+    const domSsh = await runEngine(htmlSsh);
+    const sd = domSsh.window.document;
+    check('2.33.0 SSH 子菜单：Search Hosts… placeholder/aria-label 翻译',
+      sd.getElementById('ssh-search-inp').getAttribute('placeholder') === '搜索主机…' &&
+      sd.getElementById('ssh-search-inp').getAttribute('aria-label') === '搜索主机…');
+    check('2.33.0 SSH 子菜单：No hosts in ~/.ssh/config yet 翻译',
+      sd.getElementById('ssh-empty').textContent === '~/.ssh/config 中暂无主机',
+      JSON.stringify(sd.getElementById('ssh-empty').textContent));
+    check('2.33.0 SSH 子菜单：Connect to SSH Host… 翻译',
+      sd.getElementById('ssh-conn-btn').textContent === '连接到 SSH 主机…');
+    check('2.33.0 同源子菜单：Search Remote… / No remote projects / No remote workspaces',
+      sd.getElementById('rem-search-inp').getAttribute('placeholder') === '搜索远程项目…' &&
+      sd.getElementById('rem-empty-proj').textContent === '暂无远程项目' &&
+      sd.getElementById('rem-empty-ws').textContent === '暂无远程工作区');
+    check('2.33.0 隐藏主机计数：1 hidden host / 3 hidden hosts',
+      sd.getElementById('hid-1').textContent === '1 个隐藏的主机' &&
+      sd.getElementById('hid-n').textContent === '3 个隐藏的主机',
+      JSON.stringify([sd.getElementById('hid-1').textContent, sd.getElementById('hid-n').textContent]));
+    check('2.33.0 硬熔断：project-selector-machine-trigger-* 主机名免翻保留 cloud',
+      sd.getElementById('mach-trig').textContent === 'cloud',
+      JSON.stringify(sd.getElementById('mach-trig').textContent));
+    check('2.33.0 SSH 连接弹窗：默认配置名放行翻译，自定义配置名带 tabindex 硬熔断保原样',
+      sd.getElementById('ssh-cfg-def').textContent === '~/.ssh/config (默认)' &&
+      sd.getElementById('ssh-cfg-cust').textContent === 'work',
+      JSON.stringify([sd.getElementById('ssh-cfg-def').textContent, sd.getElementById('ssh-cfg-cust').textContent]));
+    check('2.33.0 SSH 连接弹窗：React 多分片提示文本与自定义配置空状态聚合翻译',
+      sd.getElementById('ssh-dlg-intro').textContent === '输入 [user@]host[:port]，或从您的 SSH 配置中选择主机，然后在该主机的窗口中创建项目。' &&
+      sd.getElementById('ssh-no-cust').textContent === 'my_conf 中暂无主机，请在上方手动输入。',
+      JSON.stringify([sd.getElementById('ssh-dlg-intro').textContent, sd.getElementById('ssh-no-cust').textContent]));
+    check('2.33.0 SSH 连接弹窗：SSH Config (my_conf) / 校验错误 / user@host:port 保留',
+      sd.getElementById('ssh-grp-cust').textContent === 'SSH 配置 (my_conf)' &&
+      sd.getElementById('ssh-dlg-val').textContent === '主机名不能包含空格。' &&
+      sd.getElementById('ssh-host-inp').getAttribute('placeholder') === 'user@host:port' &&
+      sd.getElementById('ssh-host-inp').getAttribute('aria-label') === 'SSH 主机');
+    check('2.33.0 SSH 连接进度：全部进度动态提示（含无中英夹杂 Waiting for another window）',
+      sd.getElementById('p-conn-h').textContent === '正在连接到 devbox…' &&
+      sd.getElementById('p-conn-s').textContent === '正在连接 devbox 上的 Antigravity 服务端…' &&
+      sd.getElementById('p-up-s').textContent === '正在将 Antigravity 服务端上传到 devbox…' &&
+      sd.getElementById('p-wait-i').textContent === '正在等待另一个窗口在 devbox 上完成安装…' &&
+      sd.getElementById('p-wait-a').textContent === '正在等待您的回复…' &&
+      sd.getElementById('p-chk-h').textContent === '正在检查是否有其他主机仍在运行您的 Antigravity 服务端…',
+      JSON.stringify([
+        sd.getElementById('p-conn-h').textContent,
+        sd.getElementById('p-conn-s').textContent,
+        sd.getElementById('p-up-s').textContent,
+        sd.getElementById('p-wait-i').textContent,
+        sd.getElementById('p-wait-a').textContent,
+        sd.getElementById('p-chk-h').textContent
+      ]));
+    domSsh.window.close();
+  }
+
+  // 2.33.0 主进程 Session 隔离回归：仅向 defaultSession 本地 Hub 窗口注入，跳过 webview / 内置浏览器分区 / scriptJail / about:blank
+  const coreSrc233 = eng.generateI18nCoreJs();
+  const defaultSess = { id: 'default' };
+  const guestBrowserSess = { id: 'persist:browser-tab-1' };
+  const scriptJailSess = { id: 'agy-script-jail-uuid' };
+  const injectedUrls = [];
+  let onWebContentsCreated = null;
+  const fakeElectron233 = {
+    session: { defaultSession: defaultSess },
+    Menu: { setApplicationMenu() {}, buildFromTemplate(t) { return { items: t }; } },
+    Tray: function Tray() {},
+    dialog: { showMessageBox() {}, showErrorBox() {} },
+    Notification: null,
+    BrowserWindow: function () {},
+    app: { on(ev, fn) { if (ev === 'web-contents-created') onWebContentsCreated = fn; } }
+  };
+  vm.runInNewContext(coreSrc233, {
+    require: (m) => { if (m === 'electron') return fakeElectron233; throw new Error('module not found: ' + m); },
+    module: { exports: {} },
+    console: { log() {}, warn() {}, error() {} },
+    Promise, Map, Object, Array, JSON, String, Proxy, Reflect, Error, URL, setTimeout
+  });
+  function fireWc(type, sess, url) {
+    let domReadyCb = null;
+    const wc = {
+      getType: () => type,
+      session: sess,
+      getURL: () => url,
+      on(ev, fn) { if (ev === 'dom-ready') domReadyCb = fn; },
+      executeJavaScript() { injectedUrls.push(`${type}:${sess.id}:${url}`); return Promise.resolve(); }
+    };
+    onWebContentsCreated({}, wc);
+    if (domReadyCb) domReadyCb();
+  }
+  fireWc('window', defaultSess, 'https://127.0.0.1:62300/');
+  fireWc('window', defaultSess, 'data:text/html;charset=utf-8,<h1>HUD</h1>');
+  fireWc('window', defaultSess, 'about:blank');
+  fireWc('window', guestBrowserSess, 'http://localhost:3000/');
+  fireWc('window', scriptJailSess, 'about:blank');
+  fireWc('webview', defaultSess, 'http://127.0.0.1:8080/');
+  fireWc('window', defaultSess, 'https://accounts.google.com/signin');
+  check('2.33.0 主进程注入隔离：仅放行 defaultSession 本地 Hub/HUD，拦截 guest 分区/scriptJail/webview/about:blank/外部域',
+    injectedUrls.length === 2 &&
+    injectedUrls[0] === 'window:default:https://127.0.0.1:62300/' &&
+    injectedUrls[1] === 'window:default:data:text/html;charset=utf-8,<h1>HUD</h1>',
+    JSON.stringify(injectedUrls));
+}
 
 fs.rmSync(ASAR_DIR, { recursive: true, force: true });
 fs.rmSync(MOD_PATH, { force: true });

@@ -20,7 +20,10 @@ const keys = [
   'Cancel', 'There may be agents or background tasks running.',
   'No items found', 'Confirm',
   'WSL distro not found', 'WSL setup failed', 'Cannot open folder', 'Folder is on the Windows filesystem',
-  'Connect to WSL', 'Reopen Locally', 'Choose a Passkey', 'Select a passkey account to continue:', 'Open workspaces'
+  'Connect to WSL', 'Reopen Locally', 'Choose a Passkey', 'Select a passkey account to continue:', 'Open workspaces',
+  'Choose another SSH config file', 'Could not restart the SSH server', 'Reconnect first, then stop its server.',
+  'Microphone access', 'Shared home directory', 'Restart SSH server', 'Choose Another File…', "Don't Allow",
+  'Take Over', 'Stop Server', 'Stop SSH server', 'AGY Desktop HUD', 'AGY is controlling your Mac'
 ];
 let missing = 0;
 for (const k of keys) {

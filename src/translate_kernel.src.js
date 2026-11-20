@@ -309,6 +309,10 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         {
             words: ['sign'],
             run(v) {
+                const mOrg = v.match(/^Sign in to your organization for\s+(.+?)\?$/i);
+                if (mOrg) return `是否为 ${mOrg[1]} 登录您的组织账号？`;
+                const mCloud = v.match(/^Sign-ins to (.+?) are kept in the cloud with your account\.?$/i);
+                if (mCloud) return `${mCloud[1]} 的登录凭据会随您的账号保存在云端。`;
                 if (/^Sign in to\s+(.+)$/i.test(v) && !isLongProse(v)) {
                     return v.replace(/^Sign in to\s+(.+)$/i, '登录到 $1');
                 }
@@ -625,8 +629,11 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         {
             words: ['model'],
             run(v) {
-                if (/^Model unavailable,\s*retrying in (\d+)s\s*\(attempt (\d+)\/(\d+)\)$/i.test(v)) {
-                    return v.replace(/^Model unavailable,\s*retrying in (\d+)s\s*\(attempt (\d+)\/(\d+)\)$/i, '模型不可用，将在 $1 秒后重试 (第 $2/$3 次尝试)');
+                const m = v.match(/^Model unavailable,\s*retrying(?:\s+in\s+(\d+)s)?(?:\s*\(attempt (\d+)\/(\d+)\))?$/i);
+                if (m) {
+                    const waitPart = m[1] ? `将在 ${m[1]} 秒后重试` : '正在重试';
+                    const attPart = m[2] ? ` (第 ${m[2]}/${m[3]} 次尝试)` : '';
+                    return `模型不可用，${waitPart}${attPart}`;
                 }
                 return null;
             }
@@ -637,6 +644,10 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (/^Send feedback as (.+)$/i.test(v)) {
                     return v.replace(/^Send feedback as (.+)$/i, '以 $1 身份发送反馈');
                 }
+                const mAll = v.match(/^Send all \((\d+)\)$/i);
+                if (mAll) return `全部发送 (${mAll[1]})`;
+                const mNow = v.match(/^Send now:\s*(.+)$/i);
+                if (mNow) return `立即发送：${mNow[1]}`;
                 return null;
             }
         },
@@ -646,26 +657,51 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (/^Your Plan:\s*(.+)$/i.test(v)) {
                     return v.replace(/^Your Plan:\s*(.+)$/i, '您的计划：$1');
                 }
+                const mQReset = v.match(/^Your quota for (.+?) will reset on (.+?)\. Switch to another available model to continue\.?$/i);
+                if (mQReset) return `您的 ${mQReset[1]} 配额将在 ${mQReset[2]} 重置。请切换至其他可用模型以继续。`;
+                const mQReach = v.match(/^Your quota for (.+?) has been reached\. Switch to another available model to continue\.?$/i);
+                if (mQReach) return `您的 ${mQReach[1]} 配额已用尽。请切换至其他可用模型以继续。`;
+                const mBase = v.match(/^Your plan's baseline quota will refresh on (.+?)\.?$/i);
+                if (mBase) return `您订阅计划的基础配额将在 ${mBase[1]} 刷新。`;
                 return null;
             }
         },
         {
-            // 合并：Yes, and always allow '...' (含可选 in this project)
+            // 合并：Yes, ... 权限确认选项（项目/会话/全局/下载）
             words: ['yes'],
             run(v) {
-                if (/^Yes, and always allow '(.+?)'( in this project)?$/i.test(v)) {
-                    return v.replace(/^Yes, and always allow '(.+?)'( in this project)?$/i, (match, cmd, inProj) => {
-                        return "是，且" + (inProj ? "在此项目中始终允许运行 '" : "始终允许运行 '") + cmd + "'";
-                    });
+                const mAlways = v.match(/^Yes, and always allow '(.+?)'( in this project| in this conversation)?$/i);
+                if (mAlways) {
+                    const scopeStr = mAlways[2]
+                        ? (mAlways[2].toLowerCase().includes('conversation') ? '在此会话中始终允许运行 \'' : '在此项目中始终允许运行 \'')
+                        : '始终允许运行 \'';
+                    return '是，且' + scopeStr + mAlways[1] + "'";
                 }
+                const mDlRun = v.match(/^Yes, allow downloads from (.+?) for this run$/i);
+                if (mDlRun) return `是，本次运行允许从 ${mDlRun[1]} 下载`;
+                const mDlConv = v.match(/^Yes, allow downloads from (.+?) in this conversation$/i);
+                if (mDlConv) return `是，在此会话中允许从 ${mDlConv[1]} 下载`;
+                const mDlAlways = v.match(/^Yes, always allow downloads from (.+)$/i);
+                if (mDlAlways) return `是，始终允许从 ${mDlAlways[1]} 下载`;
+                const mSaveConv = v.match(/^Yes, save rule for '(.+?)' in this conversation$/i);
+                if (mSaveConv) return `是，在此会话中为 '${mSaveConv[1]}' 保存规则`;
+                const mSaveGlob = v.match(/^Yes, save rule for '(.+?)' globally$/i);
+                if (mSaveGlob) return `是，在全局为 '${mSaveGlob[1]}' 保存规则`;
+                const mAllowConv = v.match(/^Yes, allow (.+?) in this conversation$/i);
+                if (mAllowConv) return `是，在此会话中允许 ${mAllowConv[1]}`;
+                const mAllowAlways = v.match(/^Yes, always allow (.+)$/i);
+                if (mAllowAlways) return `是，始终允许 ${mAllowAlways[1]}`;
                 return null;
             }
         },
         {
             words: null,
             run(v) {
-                if (/^(\d+) tools? enabled$/i.test(v)) {
-                    return v.replace(/^(\d+) tools? enabled$/i, '$1 个工具已启用');
+                const mTools = v.match(/^(\d+)\s+tools?\s+(enabled|disabled|excluded)$/i);
+                if (mTools) {
+                    const st = mTools[2].toLowerCase();
+                    const cn = st === 'enabled' ? '已启用' : (st === 'disabled' ? '已禁用' : '已排除');
+                    return `${mTools[1]} 个工具${cn}`;
                 }
                 return null;
             }
@@ -844,6 +880,10 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 const cmdWait = v.match(/^Waiting for command completion \(up to (\d+) seconds?\)$/i);
                 if (cmdWait) {
                     return `等待命令执行完成 (最多 ${cmdWait[1]} 秒)`;
+                }
+                const sshWaitInst = v.match(/^Waiting for another window to finish installing on (.+?)(?:\.{3}|…)?$/i);
+                if (sshWaitInst) {
+                    return `正在等待另一个窗口在 ${sshWaitInst[1]} 上完成安装…`;
                 }
                 if (/^Waiting for (.+?)(\.{1,3}|…)?$/i.test(v)) {
                     return v.replace(/^Waiting for (.+?)(\.{1,3}|…)?$/i, (match, target) => {
@@ -1719,6 +1759,28 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             }
         },
         {
+            words: ['models', 'push', 'pushed', 'publish', 'published', 'committed', 'amended'],
+            run(v) {
+                const mModels = v.match(/^Models within this group:\s*(.+)$/i);
+                if (mModels) return `此配额组包含模型：${mModels[1]}`;
+                const mPushN = v.match(/^Push (\d+) commits? to\s+(.+)$/i);
+                if (mPushN) return `将 ${mPushN[1]} 个提交推送到 ${mPushN[2]}`;
+                const mPushedN = v.match(/^Pushed (\d+) commits? to\s+(.+?)\.?$/i);
+                if (mPushedN) return `已将 ${mPushedN[1]} 个提交推送到 ${mPushedN[2]}。`;
+                const mPushedTo = v.match(/^Pushed to\s+(.+?)\.?$/i);
+                if (mPushedTo) return `已推送到 ${mPushedTo[1]}。`;
+                const mPub = v.match(/^Publish\s+(.+?)\s+to\s+([^\s]+)$/i);
+                if (mPub) return `将 ${mPub[1]} 发布到 ${mPub[2]}`;
+                const mPubed = v.match(/^Published\s+(.+?)\s+to\s+([^\s.]+)\.?$/i);
+                if (mPubed) return `已将 ${mPubed[1]} 发布到 ${mPubed[2]}。`;
+                const mCommitted = v.match(/^Committed to\s+(.+?)\.?$/i);
+                if (mCommitted) return `已提交到 ${mCommitted[1]}。`;
+                const mAmended = v.match(/^Amended commit on\s+(.+?)\.?$/i);
+                if (mAmended) return `已修补 ${mAmended[1]} 上的提交。`;
+                return null;
+            }
+        },
+        {
             words: ['delete', 'configure', 'connected', 'couldn', 'enabled', 'restarted', 'started', 'cannot', 'install', 'move', 'search', 'system', 'detached', 'unfold', 'comment', 'bounding', 'build'],
             run(v, orig, containerEl, scope) {
                 const mDelSq = v.match(/^Delete side question:\s*(.+)$/i);
@@ -1767,6 +1829,12 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
             run(v, orig, containerEl, scope) {
                 const mComments = v.match(/^(\d+)\s+comments?$/i);
                 if (mComments) return `${mComments[1]} 条评论`;
+                const mForcePush = v.match(/^(.+)\.\s+This commit is already pushed; amending will require a force push\.?$/i);
+                if (mForcePush) {
+                    const inner = mForcePush[1].trim();
+                    const innerCn = translateString(inner, containerEl, scope) || inner;
+                    return `${innerCn}。此提交已推送至远程；修补提交将需要强制推送 (force push)。`;
+                }
                 if (!isLongProse(v)) {
                     const mExp = v.match(/^(.{1,80})\s+\(Experimental\)$/i);
                     if (mExp) {
@@ -1778,6 +1846,34 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                         const inner = mRemote[1].trim();
                         return (translateString(inner, containerEl, scope) || inner) + ' (远程)';
                     }
+                    const mUnavail = v.match(/^(.{1,80})\s+\(unavailable\)$/i);
+                    if (mUnavail) {
+                        const inner = mUnavail[1].trim();
+                        return (translateString(inner, containerEl, scope) || inner) + ' (不可用)';
+                    }
+                    const mDef = v.match(/^(.{1,80})\s+\(Default\)$/i);
+                    if (mDef) {
+                        const inner = mDef[1].trim();
+                        return (translateString(inner, containerEl, scope) || inner) + ' (默认)';
+                    }
+                }
+                return null;
+            }
+        },
+        {
+            words: ['hide', 'multiple', 'set'],
+            run(v) {
+                const mHide = v.match(/^Hide\s+(.+?)\s+from this list$/i);
+                if (mHide) return `从列表中隐藏 ${mHide[1]}`;
+                const mMult = v.match(/^Multiple (markers|search matches) near page (\d+)$/i);
+                if (mMult) {
+                    const kindCn = mMult[1].toLowerCase() === 'markers' ? '标记' : '搜索匹配项';
+                    return `第 ${mMult[2]} 页附近有多个${kindCn}`;
+                }
+                const mSetUp = v.match(/^Set up\s+(.{1,40})$/i);
+                if (mSetUp && !isLongProse(v)) {
+                    const t = mSetUp[1].trim();
+                    return '配置 ' + (lookup(t) || t);
                 }
                 return null;
             }
@@ -1916,15 +2012,26 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                     };
                     return `保存${sMap[mSaveDetail[1].toLowerCase()]}失败：${mSaveDetail[2]}`;
                 }
-                const mActDetail = v.match(/^Failed to (resolve folder|select workspace|delete recordings):\s*(.+)$/i);
+                const mActDetail = v.match(/^Failed to (resolve folder|select workspace|delete recordings|remove plugin|toggle plugin|update agent|remove agent|save configuration|create project|unarchive project|load PDF|write MCP config):\s*(.+)$/i);
                 if (mActDetail) {
                     const aMap = {
                         'resolve folder': '解析文件夹',
                         'select workspace': '选择工作区',
-                        'delete recordings': '删除录制记录'
+                        'delete recordings': '删除录制记录',
+                        'remove plugin': '移除插件',
+                        'toggle plugin': '切换插件状态',
+                        'update agent': '更新智能体',
+                        'remove agent': '移除智能体',
+                        'save configuration': '保存配置',
+                        'create project': '创建项目',
+                        'unarchive project': '取消归档项目',
+                        'load pdf': '加载 PDF',
+                        'write mcp config': '写入 MCP 配置'
                     };
                     return `${aMap[mActDetail[1].toLowerCase()]}失败：${mActDetail[2]}`;
                 }
+                const mEnablePlug = v.match(/^Failed to enable plugin\s+(.+)$/i);
+                if (mEnablePlug) return `启用插件 ${mEnablePlug[1]} 失败`;
                 const mKind = v.match(/^Failed to (create|delete|archive|unarchive|update)\s+([^:]{2,50}?)\.?$/i);
                 if (mKind && !isLongProse(v)) {
                     const kMap = { create: '创建', delete: '删除', archive: '归档', unarchive: '取消归档', update: '更新' };
@@ -2042,8 +2149,23 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (mSkill) return `打开 ${mSkill[1]} 技能`;
                 const mPlugin = v.match(/^Open the\s+(.+?)\s+plugin$/i);
                 if (mPlugin) return `打开 ${mPlugin[1]} 插件`;
+                const mSub = v.match(/^Open Subagent:\s*(.+?)\s+\((.+)\)$/i);
+                if (mSub) return `打开子智能体：${mSub[1]} (${mSub[2]})`;
+                const mSubSimple = v.match(/^Open Subagent:\s*(.+)$/i);
+                if (mSubSimple) return `打开子智能体：${mSubSimple[1]}`;
+                const mConv = v.match(/^Open conversation\s+(.{1,60})$/i);
+                if (mConv) return `打开会话 ${mConv[1]}`;
+                const mInApp = v.match(/^Open in\s+(.{1,40})$/i);
+                if (mInApp && !isLongProse(v)) {
+                    const app = mInApp[1].trim();
+                    return `在 ${lookup(app) || app} 中打开`;
+                }
                 const mRecent = v.match(/^Remove\s+(.+?)\s+from Recent$/i);
                 if (mRecent) return `从最近记录中移除 ${mRecent[1]}`;
+                const mFromList = v.match(/^Remove\s+(.+?)\s+from list$/i);
+                if (mFromList) return `从列表中移除 ${mFromList[1]}`;
+                const mCtx = v.match(/^Remove context from\s+(.+)$/i);
+                if (mCtx) return `移除来自 ${mCtx[1]} 的上下文`;
                 const mRm = v.match(/^Remove shortcut\s+(.+?)\s+for\s+(.+)$/i);
                 if (mRm) {
                     return `移除快捷键 ${mRm[1].trim()} (${translateActionLabel(mRm[2])})`;
@@ -2117,6 +2239,332 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                     const kind = m[3].toLowerCase() === 'daily' ? '每日限额' : '每周限额';
                     return `${m[1]}${m[2]} ${kind}`;
                 }
+                return null;
+            }
+        },
+        // 2.33.0 内置浏览器浏览数据、端口预览、证书与设备连接动态提示
+        {
+            words: ['delete', 'deleted', 'the', 'nothing', 'resume', 'no', 'check', 'an', 'this'],
+            run(v) {
+                const mDelCk = v.match(/^Delete cookies for (.+)$/i);
+                if (mDelCk) return `删除 ${mDelCk[1]} 的 Cookie`;
+                const mDeldCk = v.match(/^Deleted cookies for (.+)$/i);
+                if (mDeldCk) return `已删除 ${mDeldCk[1]} 的 Cookie`;
+                const mPrevPort = v.match(/^The preview did not respond on port (\d+)\.?$/i);
+                if (mPrevPort) return `预览服务未在端口 ${mPrevPort[1]} 上响应。`;
+                const mNoPort = v.match(/^Nothing is running on port (\d+)\.?$/i);
+                if (mNoPort) return `端口 ${mNoPort[1]} 上没有运行中的服务`;
+                const mResPort = v.match(/^Resume the conversation to start its workspace again, then start the server on port (\d+) and retry\.?$/i);
+                if (mResPort) return `请恢复会话以重新启动其工作区，然后在端口 ${mResPort[1]} 上启动服务并重试。`;
+                const mNoSrv = v.match(/^No server is listening on port (\d+) inside the remote workspace\. Start it, or ask the agent to, then retry\.?$/i);
+                if (mNoSrv) return `远程工作区内的端口 ${mNoSrv[1]} 上没有服务在监听。请启动服务（或让智能体启动）后重试。`;
+                const mCert = v.match(/^The certificate was rejected \((.+)\)\.?$/i);
+                if (mCert) return `证书已被拒绝（${mCert[1]}）。`;
+                const mTypo = v.match(/^Check if there is a typo in (.+), or open the page in your external browser\.?$/i);
+                if (mTypo) {
+                    const target = mTypo[1] === 'the address' ? '地址' : mTypo[1];
+                    return `请检查${target}是否有拼写错误，或在外部浏览器中打开该页面。`;
+                }
+                const mEmbSays = v.match(/^An embedded page at (.+) says$/i);
+                if (mEmbSays) return `位于 ${mEmbSays[1]} 的嵌入页面显示`;
+                const mDev = v.match(/^(This page|An embedded page on this page|An embedded page at .+) wants to connect to (a HID device|a USB device|a serial port)$/i);
+                if (mDev) {
+                    const devMap = { 'a hid device': 'HID 设备', 'a usb device': 'USB 设备', 'a serial port': '串口设备' };
+                    const devCn = devMap[mDev[2].toLowerCase()] || mDev[2];
+                    const src = mDev[1];
+                    if (/^This page$/i.test(src)) return `此页面想要连接到 ${devCn}`;
+                    if (/^An embedded page on this page$/i.test(src)) return `此页面上的嵌入页面想要连接到 ${devCn}`;
+                    const host = src.replace(/^An embedded page at\s+/i, '');
+                    return `位于 ${host} 的嵌入页面想要连接到 ${devCn}`;
+                }
+                const mMcpCfg = v.match(/^The (.+?) MCP server requires configuration parameters before it can be started\.?$/i);
+                if (mMcpCfg) return `${mMcpCfg[1]} MCP 服务器需要先配置参数才能启动。`;
+                const mNoPlug = v.match(/^No plugins found for "(.+)"\.?$/i);
+                if (mNoPlug) return `未找到与“${mNoPlug[1]}”匹配的插件。`;
+                const mNoMcp = v.match(/^No MCP servers found for "(.+)"$/i);
+                if (mNoMcp) return `未找到与“${mNoMcp[1]}”匹配的 MCP 服务器`;
+                const mNoAud = v.match(/^No audio from (.+)$/i);
+                if (mNoAud) return `未检测到来自 ${mNoAud[1]} 的音频`;
+                const mNoHostsIn = v.match(/^No hosts in (.+?) yet(\.\s*Type one above\.)?$/i);
+                if (mNoHostsIn) return mNoHostsIn[2] ? `${mNoHostsIn[1]} 中暂无主机，请在上方手动输入。` : `${mNoHostsIn[1]} 中暂无主机`;
+                const mWinHost = v.match(/^This window's agents, files, and terminals are on (.+?)\.?$/i);
+                if (mWinHost) return `此窗口的智能体、文件和终端均位于 ${mWinHost[1]}。`;
+                return null;
+            }
+        },
+        // 2.33.0 子智能体、计划、队列、批注、侧栏追问与快捷键冲突规则
+        {
+            words: ['show', 'showing', 'plan', 'question', 'message', 'view', 'side', 'edit', 'sort', 'marked', 'turn', 'stop', 'proceed', 'fold', 'conflicts', 'conflict', 'recording', 'reset'],
+            run(v) {
+                const mMoreSub = v.match(/^Show (\d+) more subagents?$/i);
+                if (mMoreSub) return `显示另外 ${mMoreSub[1]} 个子智能体`;
+                const mEarlier = v.match(/^Show (\d+) earlier steps?$/i);
+                if (mEarlier) return `显示更早的 ${mEarlier[1]} 个步骤`;
+                const mShowAgain = v.match(/^Show (.+?) in the list again$/i);
+                if (mShowAgain) return `在列表中重新显示 ${mShowAgain[1]}`;
+                const mLatestBr = v.match(/^Showing latest (\d+) browser steps?$/i);
+                if (mLatestBr) return `正在显示最近 ${mLatestBr[1]} 个浏览器步骤`;
+                const mFirstRef = v.match(/^Showing first (\d+) references?$/i);
+                if (mFirstRef) return `显示前 ${mFirstRef[1]} 处引用`;
+                const mShowingAgain = v.match(/^Showing (.+?) again$/i);
+                if (mShowingAgain) return `已重新显示 ${mShowingAgain[1]}`;
+                const mPlan = v.match(/^Plan,\s*(\d+)\s+of\s+(\d+)\s+steps done$/i);
+                if (mPlan) return `计划，已完成 ${mPlan[1]} / ${mPlan[2]} 步`;
+                const mQ = v.match(/^Question\s+(\d+)\s+of\s+(\d+)$/i);
+                if (mQ) return `第 ${mQ[1]} / ${mQ[2]} 个问题`;
+                const mQueue = v.match(/^Message queued\.\s*(\d+)\s+messages? in queue\.?$/i);
+                if (mQueue) return `消息已加入队列。队列中共有 ${mQueue[1]} 条消息。`;
+                const mViewBoth = v.match(/^View (\d+) help(?: items?)? and (\d+) side questions?$/i);
+                if (mViewBoth) return `查看 ${mViewBoth[1]} 条帮助和 ${mViewBoth[2]} 个侧栏追问`;
+                const mViewHelp = v.match(/^View (\d+) help(?: items?)?$/i);
+                if (mViewHelp) return `查看 ${mViewHelp[1]} 条帮助`;
+                const mViewSq = v.match(/^View (\d+) side questions?$/i);
+                if (mViewSq) return `查看 ${mViewSq[1]} 个侧栏追问`;
+                const mSqTitle = v.match(/^Side Question:\s*(.+)$/i);
+                if (mSqTitle) return `侧栏追问：${mSqTitle[1]}`;
+                const mEditSq = v.match(/^Edit side question title:\s*(.+)$/i);
+                if (mEditSq) return `编辑侧栏追问标题：${mEditSq[1]}`;
+                const mSortAct = v.match(/^Sort and filter conversations \((\d+) active\)$/i);
+                if (mSortAct) return `排序和筛选会话（已启用 ${mSortAct[1]} 项）`;
+                const mMarked = v.match(/^Marked (\d+) conversations? as read$/i);
+                if (mMarked) return `已将 ${mMarked[1]} 个会话标记为已读`;
+                const mTurn = v.match(/^Turn\s+(\d+)$/i);
+                if (mTurn) return `第 ${mTurn[1]} 轮`;
+                const mStopSel = v.match(/^Stop (\d+) selected$/i);
+                if (mStopSel) return `停止已选的 ${mStopSel[1]} 项`;
+                const mStopSrv = v.match(/^Stop the Antigravity server on (.+?)\?$/i);
+                if (mStopSrv) return `是否停止 ${mStopSrv[1]} 上的 Antigravity 服务？`;
+                const mProceed = v.match(/^Proceed with implementation plan and (\d+) comments?$/i);
+                if (mProceed) return `带着 ${mProceed[1]} 条批注继续实施计划`;
+                const mFold = v.match(/^Fold lines (\d+)-(\d+)$/i);
+                if (mFold) return `折叠第 ${mFold[1]}-${mFold[2]} 行`;
+                const mConfRep = v.match(/^Conflicts with "(.+)" \(press Enter to replace\)$/i);
+                if (mConfRep) return `与“${mConfRep[1]}”冲突（按 Enter 替换）`;
+                const mConfMenu = v.match(/^Conflicts with "(.+)" \(managed by application menu\)$/i);
+                if (mConfMenu) return `与“${mConfMenu[1]}”冲突（由应用菜单管理）`;
+                const mConfAsk = v.match(/^Conflicts with your configured Ask permission:\s*(.+)$/i);
+                if (mConfAsk) return `与您配置的询问权限冲突：${mConfAsk[1]}`;
+                const mConf = v.match(/^Conflicts with "(.+)"$/i);
+                if (mConf) return `与“${mConf[1]}”冲突`;
+                const mConfAlso = v.match(/^Conflict:\s*also assigned to (.+)$/i);
+                if (mConfAlso) return `冲突：也已分配给 ${mConfAlso[1]}`;
+                const mRecKey = v.match(/^Recording shortcut for (.+?)\. Press keys to bind, Enter to save, Escape to cancel\.?$/i);
+                if (mRecKey) return `正在为“${translateActionLabel(mRecKey[1])}”录制快捷键。请按下组合键进行绑定，按 Enter 保存，按 Esc 取消。`;
+                const mRecLim = v.match(/^Recording exceeds ([\d.]+)MB limit \(([\d.]+)MB\)$/i);
+                if (mRecLim) return `录音超出 ${mRecLim[1]}MB 上限（${mRecLim[2]}MB）`;
+                const mResetDef = v.match(/^Reset (.+?) to default$/i);
+                if (mResetDef) return `将 ${translateActionLabel(mResetDef[1])} 重置为默认`;
+                const mResetOvr = v.match(/^Reset (\d+) overrides?$/i);
+                if (mResetOvr) return `重置 ${mResetOvr[1]} 项覆盖设置`;
+                return null;
+            }
+        },
+        // 2.33.0 插件包 Bundles、上下文预算、MCP 认证、权限与远程 SSH 动态提示
+        {
+            words: ['exceeded', 'all', 'add', 'adding', 'review', 'search', 'mcp', 'auth', 'authorization', 'label', 'secret', 'new', 'make', 'account', 'included', 'installed', 'save', 'requesting', 'requires', 'microphone', 'voice', 'playback', 'zoom', 'go', 'page', 'branch', 'couldn', 'you', 'removed', 'hid', 'credentials', 'runs', 'using', 'file', 'total', 'exited', 'process', 'select', 'switch', 'manage', 'when', 'receive', 'welcome', 'sorry', 'further', 'choose', 'environment', 'compare', 'not', 'allow', 'finish', 'ssh', 'connecting', 'downloading', 'moving', 'replacing', 'restarting', 'starting', 'uploading'],
+            run(v) {
+                const mRuleBud = v.match(/^Exceeded the rules token budget\. Full rule content \(([\d,]+) tokens\) was replaced with a lightweight file-path pointer in context\.?$/i);
+                if (mRuleBud) return `超出规则 Token 预算。完整规则内容（${mRuleBud[1]} tokens）已在上下文中替换为轻量级文件路径指针。`;
+                const mCustBud = v.match(/^Exceeded the customization token budget \(([\d,]+) tokens\) and was excluded from context\.?$/i);
+                if (mCustBud) return `超出自定义 Token 预算（${mCustBud[1]} tokens），已从上下文中排除。`;
+                const mAllMcpBud = v.match(/^All tools in this MCP server \(([\d,]+) tokens\) exceeded the customization budget and were excluded from context\.?$/i);
+                if (mAllMcpBud) return `此 MCP 服务器中的所有工具（${mAllMcpBud[1]} tokens）超出自定义预算，已从上下文中排除。`;
+                const mAddBundle = v.match(/^Add bundle (.+)$/i);
+                if (mAddBundle) return `添加插件包 ${mAddBundle[1]}`;
+                const mAddingPlug = v.match(/^Adding plugins from (.+)$/i);
+                if (mAddingPlug) return `正在从 ${mAddingPlug[1]} 添加插件`;
+                const mRevInst = v.match(/^Review (.+?) before installing$/i);
+                if (mRevInst) return `安装前审查 ${mRevInst[1]}`;
+                const mRevPerm = v.match(/^Review permissions for (.+)$/i);
+                if (mRevPerm) return `审查 ${mRevPerm[1]} 的权限`;
+                const mSearchMkt = v.match(/^Search for "(.+)" in the Marketplace$/i);
+                if (mSearchMkt) return `在插件市场中搜索“${mSearchMkt[1]}”`;
+                const mMcpAuth = v.match(/^MCP server (.+?) requires authentication$/i);
+                if (mMcpAuth) return `MCP 服务器 ${mMcpAuth[1]} 需要身份验证`;
+                const mAuthCode = v.match(/^Auth(?:orization)? code for (.+)$/i);
+                if (mAuthCode) return `${mAuthCode[1]} 的授权码`;
+                const mLabelFor = v.match(/^Label for (.+)$/i);
+                if (mLabelFor) return `${mLabelFor[1]} 的标签`;
+                const mNewSec = v.match(/^Secret for a new (.+?) account$/i);
+                if (mNewSec) return `新 ${mNewSec[1]} 账号的密钥`;
+                const mSec = v.match(/^Secret for (.+)$/i);
+                if (mSec) return `${mSec[1]} 的密钥`;
+                const mNewSecFor = v.match(/^New secret for (.+)$/i);
+                if (mNewSecFor) return `${mNewSecFor[1]} 的新密钥`;
+                const mMakeDef = v.match(/^Make (.+?) the default (.+?) account$/i);
+                if (mMakeDef) return `将 ${mMakeDef[1]} 设为默认 ${mMakeDef[2]} 账号`;
+                const mAccMcp = v.match(/^Account this MCP server uses:\s*(.+)$/i);
+                if (mAccMcp) return `此 MCP 服务器使用的账号：${mAccMcp[1]}`;
+                const mIncInst = v.match(/^(Included by|Installed in)\s+(.+)$/i);
+                if (mIncInst) return (mIncInst[1].toLowerCase() === 'included by' ? '包含于 ' : '安装于 ') + mIncInst[2];
+                const mSaveRule = v.match(/^Save rule to always allow (.+?)\?$/i);
+                if (mSaveRule) return `是否保存规则以始终允许 ${mSaveRule[1]}？`;
+                const mReqPerm = v.match(/^Requesting permission to ([a-z]+)\s+(.+)$/i);
+                if (mReqPerm) {
+                    const actMap = { access: '访问', read: '读取', write: '写入', run: '运行', execute: '执行', download: '下载', connect: '连接' };
+                    const actCn = actMap[mReqPerm[1].toLowerCase()] || mReqPerm[1];
+                    return `正在请求${actCn} ${mReqPerm[2]} 的权限`;
+                }
+                const mReqMan = v.match(/^Requires manual confirmation:\s*(.+)$/i);
+                if (mReqMan) return `需要手动确认：${mReqMan[1]}`;
+                const mMicBlk = v.match(/^Microphone blocked\. Allow in (.+?)\.?$/i);
+                if (mMicBlk) return `麦克风已被阻止。请在 ${lookup(mMicBlk[1]) || mMicBlk[1]} 中允许访问。`;
+                const mMicDen = v.match(/^Microphone access for (.+?) was denied\. Quit and reopen the app to be asked again\.?$/i);
+                if (mMicDen) return `${mMicDen[1]} 的麦克风访问权限已被拒绝。请退出并重新打开应用以再次请求授权。`;
+                const mMicNo = v.match(/^Microphone access for (.+?) wasn't allowed\.?$/i);
+                if (mMicNo) return `未允许 ${mMicNo[1]} 访问麦克风。`;
+                const mVoiceSpd = v.match(/^Voice speed,\s*([\d.]+)x$/i);
+                if (mVoiceSpd) return `语速，${mVoiceSpd[1]}x`;
+                const mPlaySpd = v.match(/^Playback speed ([\d.]+)x$/i);
+                if (mPlaySpd) return `播放速度 ${mPlaySpd[1]}x`;
+                const mZoom = v.match(/^Zoom (\d+)%, reset to fit$/i);
+                if (mZoom) return `缩放 ${mZoom[1]}%，点击重置为适应窗口`;
+                const mGoSlide = v.match(/^Go to slide (\d+)$/i);
+                if (mGoSlide) return `跳转到第 ${mGoSlide[1]} 张幻灯片`;
+                const mGoPage = v.match(/^Go to page (\d+)$/i);
+                if (mGoPage) return `跳转到第 ${mGoPage[1]} 页`;
+                const mPageFail = v.match(/^Page (\d+) failed to load$/i);
+                if (mPageFail) return `第 ${mPageFail[1]} 页加载失败`;
+                const mBrGone = v.match(/^Branch (.+?) no longer exists$/i);
+                if (mBrGone) return `分支 ${mBrGone[1]} 已不存在`;
+                const mCouldSw = v.match(/^Couldn't switch to (.+?):\s*(.+)$/i);
+                if (mCouldSw) return `无法切换到 ${mCouldSw[1]}：${mCouldSw[2]}`;
+                const mCouldBr = v.match(/^Couldn't save base branch:\s*(.+)$/i);
+                if (mCouldBr) return `无法保存基础分支：${mCouldBr[1]}`;
+                const mCouldRmRec = v.match(/^Couldn't remove (.+?) from Recent$/i);
+                if (mCouldRmRec) return `无法从最近记录中移除 ${mCouldRmRec[1]}`;
+                const mSignOn = v.match(/^You're signing in on (.+?)\. Your sign-in stays on that machine\.?$/i);
+                if (mSignOn) return `您正在 ${mSignOn[1]} 上登录。登录状态仅保存在该机器上。`;
+                const mNeedCr = v.match(/^You need (at least [\d,.]+|more) AI Credits to send messages\. To continue using (.+?) now, purchase more AI Credits\.?$/i);
+                if (mNeedCr) {
+                    const amt = /^more$/i.test(mNeedCr[1]) ? '更多' : mNeedCr[1].replace(/^at least\s+/i, '至少 ');
+                    const mdl = mNeedCr[2] === 'this model' ? '此模型' : mNeedCr[2];
+                    return `您需要${amt} AI 额度才能发送消息。要立即继续使用${mdl}，请购买更多 AI 额度。`;
+                }
+                const mRmRec = v.match(/^Removed (.+?) from Recent$/i);
+                if (mRmRec) return `已从最近记录中移除 ${mRmRec[1]}`;
+                const mHid = v.match(/^Hid (.+)$/i);
+                if (mHid && !isLongProse(v)) return `已隐藏 ${mHid[1]}`;
+                const mCredExp = v.match(/^Credentials expire in (.+?)\. Refresh credentials to keep this automation running\.?$/i);
+                if (mCredExp) return `凭据将在 ${translateTimeSpan(mCredExp[1])} 后过期。请刷新凭据以保持此自动化正常运行。`;
+                const mRunsOff = v.match(/^Runs even when your computer is off\.\s*(Schedules and events\.|Schedules only\.)$/i);
+                if (mRunsOff) {
+                    const tail = /events/i.test(mRunsOff[1]) ? '支持定时计划与事件触发。' : '仅支持定时计划。';
+                    return `即使电脑关机也会运行。${tail}`;
+                }
+                const mUsingBr = v.match(/^Using browser \((\d+)s\)$/i);
+                if (mUsingBr) return `正在使用浏览器 (${mUsingBr[1]} 秒)`;
+                const mFileLim = v.match(/^File exceeds the ([\d.]+)MB display limit \(([\d.]+)MB\), so it can't be opened or downloaded here\.?$/i);
+                if (mFileLim) return `文件超出 ${mFileLim[1]}MB 显示上限（${mFileLim[2]}MB），无法在此处打开或下载。`;
+                const mMediaLim = v.match(/^Total media size exceeds ([\d.]+)MB limit$/i);
+                if (mMediaLim) return `媒体总大小超出 ${mMediaLim[1]}MB 上限`;
+                const mExit = v.match(/^(?:Process )?[Ee]xited with code (-?\d+)\.?$/);
+                if (mExit) return `进程已退出，退出码 ${mExit[1]}。`;
+                const mSelTheme = v.match(/^Select (.+?) Theme$/i);
+                if (mSelTheme) return `选择 ${mSelTheme[1]} 主题`;
+                const mSwEnv = v.match(/^Switch environment \((.+)\)$/i);
+                if (mSwEnv) return `切换环境（${mSwEnv[1]}）`;
+                const mMgrApp = v.match(/^Manage (.+?) app settings\.?$/i);
+                if (mMgrApp) return `管理 ${mMgrApp[1]} 应用设置。`;
+                const mWhenTel = v.match(/^When toggled on, (.+?) collects usage data to help Google enhance performance and features\.?$/i);
+                if (mWhenTel) return `开启后，${mWhenTel[1]} 会收集使用数据，帮助 Google 改进性能和功能。`;
+                const mWhenCr = v.match(/^When toggled on, (.+?) will use your AI credits to fulfill model requests once you're out of model quota\. \1 will always use your model quota first before using AI credits\.?$/i);
+                if (mWhenCr) return `开启后，当模型配额耗尽时，${mWhenCr[1]} 将使用您的 AI 额度来响应模型请求。${mWhenCr[1]} 始终会优先消耗模型配额，再使用 AI 额度。`;
+                const mRecvEmail = v.match(/^Receive product updates, tips, and promotions from Google (.+?) via email\.?$/i);
+                if (mRecvEmail) return `通过电子邮件接收来自 Google ${mRecvEmail[1]} 的产品更新、技巧与优惠信息。`;
+                const mWel = v.match(/^Welcome to (.+?)!$/i);
+                if (mWel) return `欢迎使用 ${mWel[1]}！`;
+                const mInel = v.match(/^Sorry, this account is ineligible to use (.+)$/i);
+                if (mInel) return `抱歉，此账号暂无资格使用 ${mInel[1]}`;
+                const mFurther = v.match(/^Further action is required to use (.+)$/i);
+                if (mFurther) return `需要进一步操作才能使用 ${mFurther[1]}`;
+                const mVoiceCh = v.match(/^Choose (Antigravity|Jetski)'s Voice$/i);
+                if (mVoiceCh) return `选择 ${mVoiceCh[1]} 的语音`;
+                const mEnvPaused = v.match(/^Environment paused\. Click to resume it and load the (image|video)\.?$/i);
+                if (mEnvPaused) return `环境已暂停。点击以恢复环境并加载该${mEnvPaused[1].toLowerCase() === 'video' ? '视频' : '图片'}。`;
+                const mCmp = v.match(/^Compare responses from (\d+) models side-by-side to find the best result\.?$/i);
+                if (mCmp) return `并排对比 ${mCmp[1]} 个模型的回复，找出最佳结果。`;
+                const mNotConn = v.match(/^Not connected to (.+)$/i);
+                if (mNotConn) return `未连接到 ${mNotConn[1]}`;
+                const mAllowMic = v.match(/^Allow (.+?) to use your microphone\?$/i);
+                if (mAllowMic) return `是否允许 ${mAllowMic[1]} 使用您的麦克风？`;
+                const mFinSign = v.match(/^Finish this sign-in on (.+?)\?$/i);
+                if (mFinSign) return `是否在 ${mFinSign[1]} 上完成此次登录？`;
+                const mSshCfgParen = v.match(/^SSH Config \((.+)\)$/i);
+                if (mSshCfgParen) return `SSH 配置 (${mSshCfgParen[1]})`;
+                const mConnSrv = v.match(/^Connecting to the Antigravity server on (.+?)(?:\.{3}|…)?$/i);
+                if (mConnSrv) return `正在连接 ${mConnSrv[1]} 上的 Antigravity 服务端…`;
+                const mConnRun = v.match(/^Connecting to the running server on (.+?)(?:\.{3}|…)?$/i);
+                if (mConnRun) return `正在连接 ${mConnRun[1]} 上运行中的服务端…`;
+                const mConnHost = v.match(/^Connecting to (.+?)(?:\.{3}|…)$/i);
+                if (mConnHost && !isLongProse(v)) return `正在连接到 ${mConnHost[1]}…`;
+                const mDlSrv = v.match(/^Downloading the Antigravity server on (.+?)(?:\.{3}|…)?$/i);
+                if (mDlSrv) return `正在 ${mDlSrv[1]} 上下载 Antigravity 服务端…`;
+                const mMvSrv = v.match(/^Moving the Antigravity server to (.+?)(?:\.{3}|…)?$/i);
+                if (mMvSrv) return `正在将 Antigravity 服务端移动到 ${mMvSrv[1]}…`;
+                const mRepSrv = v.match(/^Replacing an invalid server binary on (.+?)(?:\.{3}|…)?$/i);
+                if (mRepSrv) return `正在替换 ${mRepSrv[1]} 上无效的服务端程序…`;
+                const mRestSrv = v.match(/^Restarting the Antigravity server on (.+?)(?:\.{3}|…)?$/i);
+                if (mRestSrv) return `正在重启 ${mRestSrv[1]} 上的 Antigravity 服务端…`;
+                const mStartSrv = v.match(/^Starting the Antigravity server on (.+?)(?:\.{3}|…)?$/i);
+                if (mStartSrv) return `正在启动 ${mStartSrv[1]} 上的 Antigravity 服务端…`;
+                const mUpSrv = v.match(/^Uploading the Antigravity server to (.+?)(?:\.{3}|…)?$/i);
+                if (mUpSrv) return `正在将 Antigravity 服务端上传到 ${mUpSrv[1]}…`;
+                return null;
+            }
+        },
+        // 2.33.0 数字/括号开头与变量前缀通用动态规则（词桶为 null）
+        {
+            words: null,
+            generic: true,
+            run(v) {
+                const mCookies = v.match(/^(\d+)\s+cookies?$/i);
+                if (mCookies) return `${mCookies[1]} 个 Cookie`;
+                const mHidHosts = v.match(/^(\d+)\s+hidden hosts?$/i);
+                if (mHidHosts) return `${mHidHosts[1]} 个隐藏的主机`;
+                const mParenSub = v.match(/^\((\d+)\s+subagents?\)$/i);
+                if (mParenSub) return `(${mParenSub[1]} 个子智能体)`;
+                const mSubBlk = v.match(/^(\d+)\s+subagents?\s+blocked$/i);
+                if (mSubBlk) return `${mSubBlk[1]} 个子智能体受阻`;
+                const mStepsFrac = v.match(/^(\d+)\/(\d+)\s+steps$/i);
+                if (mStepsFrac) return `${mStepsFrac[1]}/${mStepsFrac[2]} 步`;
+                const mParenSteps = v.match(/^\((\d+)\s+steps?\)$/i);
+                if (mParenSteps) return `(${mParenSteps[1]} 步)`;
+                const mQs = v.match(/^(\d+)\s+questions?$/i);
+                if (mQs) return `${mQs[1]} 个问题`;
+                const mFilesChg = v.match(/^(\d+)\s+files?\s+changed$/i);
+                if (mFilesChg) return `已更改 ${mFilesChg[1]} 个文件`;
+                const mFilesWithChg = v.match(/^(\d+)\s+Files?\s+With Changes$/i);
+                if (mFilesWithChg) return `${mFilesWithChg[1]} 个已更改的文件`;
+                const mSq = v.match(/^(\d+)\s+Side Questions?$/i);
+                if (mSq) return `${mSq[1]} 个侧栏追问`;
+                const mTurns = v.match(/^(\d+)\s+turns?$/i);
+                if (mTurns) return `${mTurns[1]} 轮`;
+                const mTasksRun = v.match(/^(\d+)\s+tasks?\s+running$/i);
+                if (mTasksRun) return `${mTasksRun[1]} 个任务运行中`;
+                const mCmtIn = v.match(/^(\d+)\s+comments?\s+in\s+(.+)$/i);
+                if (mCmtIn) return `${mCmtIn[2]} 中有 ${mCmtIn[1]} 条批注`;
+                const mRefs = v.match(/^(\d+)\s+references?$/i);
+                if (mRefs) return `${mRefs[1]} 处引用`;
+                const mPlugs = v.match(/^(\d+)\s+plugins?$/i);
+                if (mPlugs) return `${mPlugs[1]} 个插件`;
+                const mRows = v.match(/^(\d+)\s*\/\s*(\d+)\s+rows$/i);
+                if (mRows) return `${mRows[1]} / ${mRows[2]} 行`;
+                const mRulesDem = v.match(/^(\d+)\s+rules? exceeded the rules budget and (?:was|were) demoted from full inline content to a file-path pointer\.?$/i);
+                if (mRulesDem) return `${mRulesDem[1]} 条规则超出规则预算，已从完整内联内容降级为文件路径指针。`;
+                const mMcpToolsBud = v.match(/^(\d+)\s+tools? in this MCP server \(([\d,]+) tokens\) exceeded the customization budget and were excluded from context\.?$/i);
+                if (mMcpToolsBud) return `此 MCP 服务器中的 ${mMcpToolsBud[1]} 个工具（${mMcpToolsBud[2]} tokens）超出自定义预算，已从上下文中排除。`;
+                const mWantsDev = v.match(/^(.+?)\s+wants to connect to (a HID device|a USB device|a serial port)$/i);
+                if (mWantsDev) {
+                    const devMap = { 'a hid device': 'HID 设备', 'a usb device': 'USB 设备', 'a serial port': '串口设备' };
+                    return `${mWantsDev[1]} 想要连接到 ${devMap[mWantsDev[2].toLowerCase()] || mWantsDev[2]}`;
+                }
+                const mSrvMismatch = v.match(/^(.+?)\s+is running server ([^\s;]+); this app is (\S+?)\. Restart the server now\?$/i);
+                if (mSrvMismatch) return `${mSrvMismatch[1]} 正在运行服务端 ${mSrvMismatch[2]}；当前应用版本为 ${mSrvMismatch[3]}。是否立即重启服务端？`;
+                const mSrvStill = v.match(/^(.+?)\s+still runs Antigravity server (\S+?)\.?$/i);
+                if (mSrvStill) return `${mSrvStill[1]} 仍在运行 Antigravity 服务端 ${mSrvStill[2]}。`;
+                const mBadSshCfg = v.match(/^(.+?)\s+can't be the SSH config file$/i);
+                if (mBadSshCfg) return `${mBadSshCfg[1]} 不能作为 SSH 配置文件`;
                 return null;
             }
         }
