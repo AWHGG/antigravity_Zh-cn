@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const child_process = require('child_process');
 
-const ROOT_DIR = __dirname;
+const ROOT_DIR = path.join(__dirname, '..');
 const GUI_DIR = path.join(ROOT_DIR, 'gui');
 const SOURCE_CS = path.join(GUI_DIR, 'AntigravityGui.cs');
 const MANIFEST_PATH = path.join(GUI_DIR, 'app.manifest');

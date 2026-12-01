@@ -1,5 +1,5 @@
 // 活体验证：用 CDP 把新版引擎注入当前页面，验证设置面板漏译是否修复
-// 用法：node scratch/verify_fix_live.js
+// 用法：node tools/verify_fix_live.js
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

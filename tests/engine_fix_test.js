@@ -1,5 +1,5 @@
 // 引擎回归测试：模板转义扫描 + 语法 + jsdom 真实 DOM 行为 + 主进程 core 行为 + asar/清理/状态检测/品牌模式
-// 运行：node scratch/engine_fix_test.js  （依赖 devDependencies: jsdom）
+// 运行：node tests/engine_fix_test.js  （依赖 devDependencies: jsdom）
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

@@ -1,7 +1,7 @@
 // 漏译清单 → 待填字典骨架生成器
 // 用法：
-//   node scratch/apply_missing.js <missing.txt>            # 预览将生成的骨架（不写盘）
-//   node scratch/apply_missing.js <missing.txt> --write    # 合并写入 dicts/page_missing_pending.json
+//   node tools/apply_missing.js <missing.txt>            # 预览将生成的骨架（不写盘）
+//   node tools/apply_missing.js <missing.txt> --write    # 合并写入 dicts/page_missing_pending.json
 // 输入兼容两种形态：
 //   1) dump_missing.js 的控制台输出（含 `MISSING "..."` / `[TAG] "..."` 行）
 //   2) 引擎 __AG_DUMP_MISSING__() 导出的纯文本清单（每行一条）
@@ -65,7 +65,7 @@ function main() {
     const writeFile = args.includes('--write');
     const inputArg = args.find(a => !a.startsWith('--'));
     if (!inputArg) {
-        console.error('用法: node scratch/apply_missing.js <missing.txt> [--write]');
+        console.error('用法: node tools/apply_missing.js <missing.txt> [--write]');
         process.exit(1);
     }
     const inputPath = path.resolve(inputArg);

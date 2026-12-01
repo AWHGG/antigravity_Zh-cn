@@ -8,8 +8,8 @@ antigravity_i18n_core.js
 antigravity_ide_i18n_core.mjs
 
 # 测试/脚本生成的临时模块与夹具
-scratch/_*.js
-scratch/_*.log
-scratch/_*.txt
-scratch/_legacy_fixture/
-scratch/_*.json
+tests/_*.js
+tests/_*.log
+tests/_*.txt
+tests/_legacy_fixture/
+tests/_*.json

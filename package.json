@@ -4,11 +4,11 @@
   "description": "",
   "main": "localization_engine.js",
   "scripts": {
-    "build:exe": "node build_exe.js",
-    "test": "node scratch/engine_fix_test.js && node scratch/dict_check.js && node scratch/dict_quality_check.js && node scratch/mainproc_keys_check.js && node scratch/enum_group_check.js && node scratch/ide_engine_test.js && node scratch/gui_server_test.js",
-    "test:ide": "node scratch/ide_engine_test.js",
-    "test:gui": "node scratch/gui_server_test.js",
-    "lint": "eslint src localization_engine.js localization_engine_ide.js build_exe.js"
+    "build:exe": "node tools/build_exe.js",
+    "test": "node tests/engine_fix_test.js && node tests/dict_check.js && node tests/dict_quality_check.js && node tests/mainproc_keys_check.js && node tests/enum_group_check.js && node tests/ide_engine_test.js && node tests/gui_exe_test.js",
+    "test:ide": "node tests/ide_engine_test.js",
+    "test:gui": "node tests/gui_exe_test.js",
+    "lint": "eslint src localization_engine.js localization_engine_ide.js tools/build_exe.js"
   },
   "keywords": [],
   "author": "",

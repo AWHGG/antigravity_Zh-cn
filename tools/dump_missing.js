@@ -1,5 +1,5 @@
 // 设置面板漏译诊断：通过 CDP 连接运行中的 Antigravity，扫描渲染层漏译
-// 用法：node scratch/dump_missing.js
+// 用法：node tools/dump_missing.js
 // 前置：客户端已运行，且已打开设置面板（尽量展开各分区）
 const { execSync } = require('child_process');
 const fs = require('fs');

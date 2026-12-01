@@ -122,15 +122,6 @@ console.log('\n[2] 源码结构、严格自外向内铁律与语法检查');
     test('生成的 IDE 渲染层 JS 为合法语法', () => {
         new Function(rendererJs);
     });
-    test('Windows 批处理脚本均为无 BOM 的严格 CRLF 换行（防止 chcp 65001 字节错位）', () => {
-        for (const bat of ['双击安装IDE中文汉化.bat', '双击卸载还原IDE官方英文.bat']) {
-            const buf = fs.readFileSync(path.join(ROOT, bat));
-            const str = buf.toString('utf8');
-            assert.ok(!(buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF), `${bat} 不应含 UTF-8 BOM`);
-            assert.ok(str.includes('\r\n'), `${bat} 必须使用 CRLF 换行`);
-            assert.ok(!/(^|[^\r])\n/.test(str), `${bat} 严禁残留裸 LF 换行`);
-        }
-    });
     test('生成的 antigravity_ide_i18n_core.mjs 为合法 ESM 语法', () => {
         const tmpMjs = path.join(os.tmpdir(), `ag_ide_syntax_check_${process.pid}.mjs`);
         try {

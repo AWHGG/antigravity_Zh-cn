@@ -252,18 +252,21 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 
 ## 维护与质量保证工具
 
-`scratch/` 目录下提供了多组维护与质量诊断工具：字典质量检查已并入 `npm test` 质量门禁；CDP 实时诊断工具直接用 `node scratch/xxx.js` 运行：
+`tests/` 与 `tools/` 目录分别存放自动化测试门禁与维护诊断工具；字典质量检查已并入 `npm test` 质量门禁，CDP 实时诊断工具直接用 `node tools/xxx.js` 运行：
 
 | 工具脚本 | 功能说明 |
 | --- | --- |
-| `dump_missing.js` | 通过 WebSocket 连接运行中客户端的 DevTools/CDP 端口，注入扫描探针，导出当前页面未翻译的文本清单。 |
-| `apply_missing.js` | 读取漏译清单，自动过滤已被字典覆盖与代码/路径样条目，生成待填字典骨架并可合并写入 `dicts/page_missing_pending.json`。 |
-| `verify_fix_live.js` | 不重新打包安装客户端，直接通过 CDP 将最新引擎代码注入运行中的页面，即时验证漏译修复效果。 |
-| `dict_check.js` | 扫描所有字典文件，检查跨文件同键冲突、空值翻译及重复键。 |
-| `dict_quality_check.js` | 检查同文件内大小写变体不一致、换行符残留、超长译文及用于防误译的身份键。 |
-| `mainproc_keys_check.js` | 检查主进程菜单、托盘、对话框关键文案在字典中的覆盖情况。 |
-| `enum_group_check.js` | 内置 38 组系统枚举词（程度/频率/方向/状态等），检查是否存在“部分翻译、部分遗留英文”的半翻译现象。 |
-| `engine_fix_test.js` | 运行 655 项自动化回归测试，涵盖源文件结构完整性、严格自外向内（零 `.closest(`、零 `.parentElement`/`.parentNode`）铁律校验、JS 语法、jsdom 真实 DOM 行为（含 Antigravity 2.36.0 / Electron 44.9.1 DOM 层次熔断与 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（游离态不抢跑+禁区内全路径不翻译）、字典精确命中前置（代码样词条激活与大小写守卫）、observer 属性精准翻译、品牌模式运行期全链路、asar 头解析与状态机判定。 |
+| `tools/build_exe.js` | 生成多尺寸高分应用图标并调用系统 `.NET csc.exe` + WPF 编译 `Antigravity汉化工具.exe`。 |
+| `tools/dump_missing.js` | 通过 WebSocket 连接运行中客户端的 DevTools/CDP 端口，注入扫描探针，导出当前页面未翻译的文本清单。 |
+| `tools/apply_missing.js` | 读取漏译清单，自动过滤已被字典覆盖与代码/路径样条目，生成待填字典骨架并可合并写入 `dicts/page_missing_pending.json`。 |
+| `tools/verify_fix_live.js` | 不重新打包安装客户端，直接通过 CDP 将最新引擎代码注入运行中的页面，即时验证漏译修复效果。 |
+| `tests/dict_check.js` | 扫描所有字典文件，检查跨文件同键冲突、空值翻译及重复键。 |
+| `tests/dict_quality_check.js` | 检查同文件内大小写变体不一致、换行符残留、超长译文及用于防误译的身份键。 |
+| `tests/mainproc_keys_check.js` | 检查主进程菜单、托盘、对话框关键文案在字典中的覆盖情况。 |
+| `tests/enum_group_check.js` | 内置 38 组系统枚举词（程度/频率/方向/状态等），检查是否存在“部分翻译、部分遗留英文”的半翻译现象。 |
+| `tests/ide_engine_test.js` | IDE 汉化引擎与词典、扩展本地化自动化测试。 |
+| `tests/gui_exe_test.js` | 原生 WPF 桌面程序 `Antigravity汉化工具.exe` 构建产物与静态门禁校验。 |
+| `tests/engine_fix_test.js` | 运行 655 项自动化回归测试，涵盖源文件结构完整性、严格自外向内（零 `.closest(`、零 `.parentElement`/`.parentNode`）铁律校验、JS 语法、jsdom 真实 DOM 行为（含 Antigravity 2.36.0 / Electron 44.9.1 DOM 层次熔断与 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（游离态不抢跑+禁区内全路径不翻译）、字典精确命中前置（代码样词条激活与大小写守卫）、observer 属性精准翻译、品牌模式运行期全链路、asar 头解析与状态机判定。 |
 
 运行自动化测试（引擎回归 + 字典结构/质量/主进程覆盖/枚举组四道质量门禁，任一失败即退出非零）：
 ```bash
