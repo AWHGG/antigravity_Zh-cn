@@ -1744,6 +1744,8 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
         {
             words: ['connect', 'disconnect', 'reconnect'],
             run(v, orig, containerEl, scope) {
+                const mConnAny = v.match(/^Connect to\s+(.+?)\s+anyway\?$/i);
+                if (mConnAny) return `是否仍要连接到 ${mConnAny[1]}？`;
                 const mTo = v.match(/^Connect to\s+(.{2,50})$/i);
                 if (mTo && !isLongProse(v) && !v.includes(',')) {
                     const target = mTo[1].trim();
@@ -2565,6 +2567,179 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (mSrvStill) return `${mSrvStill[1]} 仍在运行 Antigravity 服务端 ${mSrvStill[2]}。`;
                 const mBadSshCfg = v.match(/^(.+?)\s+can't be the SSH config file$/i);
                 if (mBadSshCfg) return `${mBadSshCfg[1]} 不能作为 SSH 配置文件`;
+                return null;
+            }
+        },
+        // 2.36.0 Feed、语音、媒体预览、权限、侧栏与 SSH/WSL 动态提示
+        {
+            words: ['send', 'view', 'preview', 'app', 'scroll', 'no', 'this', 'low', 'enable', 'disable', 'all', 'revoke', 'permission', 'fix', 'cost', 'detached', 'reading', 'read', 'reply', 'message', 'started', 'open', 'show', 'retry', 'upload', 'uploading', 'more', 'dismiss', 'project', 'help', 'triggered', 'setting', 'ssh', 'reconnecting', 'disconnected', 'its', 'agents', 'trust', 'connect', 'add', 'question', 'verification', 'current', 'new', 'confirm', 'password', 'passphrase', 'pin', 'sign', 'the', 'continue', 'turn', 'branch', 'resume', 'copied', 'copy', 'edit', 'select', 'couldn', 'failed', 'remove', 'error'],
+            run(v) {
+                const mTurnOf = v.match(/^Turn (\d+) of (\d+)$/i);
+                if (mTurnOf) return `第 ${mTurnOf[1]} / ${mTurnOf[2]} 轮`;
+                const mQOf = v.match(/^Question (\d+) of (\d+)$/i);
+                if (mQOf) return `第 ${mQOf[1]} / ${mQOf[2]} 个问题`;
+                const mSelSide = v.match(/^Select Sidebar Item ([1-9])$/i);
+                if (mSelSide) return `选择侧边栏第 ${mSelSide[1]} 项`;
+                const mBrCur = v.match(/^Branch,\s*current:\s*(.+)$/i);
+                if (mBrCur) return `分支，当前：${mBrCur[1]}`;
+                const mResDraft = v.match(/^Resume (\d+) comment drafts?$/i);
+                if (mResDraft) return `继续编辑 ${mResDraft[1]} 份批注草稿`;
+                const mCopyLink = v.match(/^(Copied|Copy) link to (.+)$/i);
+                if (mCopyLink) return (mCopyLink[1].toLowerCase() === 'copied' ? '已复制链接：' : '复制链接：') + mCopyLink[2];
+                const mEditSq = v.match(/^Edit side question title:\s*(.+)$/i);
+                if (mEditSq) return `编辑侧栏追问标题：${mEditSq[1]}`;
+                const mRmCtx = v.match(/^Remove context from (.+)$/i);
+                if (mRmCtx) return `移除来自 ${mRmCtx[1]} 的上下文`;
+                const mConvActFail = v.match(/^(Couldn't|Failed to)\s+(archive|unarchive|delete|pin|unpin|rename|resolve|restore)\s+conversation$/i);
+                if (mConvActFail) {
+                    const verbMap = { archive: '归档', unarchive: '取消归档', delete: '删除', pin: '置顶', unpin: '取消置顶', rename: '重命名', resolve: '解决', restore: '恢复' };
+                    const verbCn = verbMap[mConvActFail[2].toLowerCase()] || mConvActFail[2];
+                    return mConvActFail[1].toLowerCase() === "couldn't" ? `无法${verbCn}会话` : `${verbCn}会话失败`;
+                }
+                const mErrColon = v.match(/^Error:\s*(.+)$/i);
+                if (mErrColon && !isLongProse(v)) return `错误：${lookup(mErrColon[1]) || mErrColon[1]}`;
+                const mSendAll = v.match(/^Send all \((\d+)\)$/i);
+                if (mSendAll) return `全部发送 (${mSendAll[1]})`;
+                const mViewFs = v.match(/^View (.+?) full screen$/i);
+                if (mViewFs) return `全屏查看 ${mViewFs[1]}`;
+                const mViewDiff = v.match(/^View Diff for (.+)$/i);
+                if (mViewDiff) return `查看 ${mViewDiff[1]} 的差异对比`;
+                const mPrevUnav = v.match(/^Preview unavailable\s*[—–-]\s*(.+)$/i);
+                if (mPrevUnav) return `预览不可用 — ${lookup(mPrevUnav[1]) || mPrevUnav[1]}`;
+                const mAppView = v.match(/^App view for (.+)$/i);
+                if (mAppView) return mAppView[1] === 'tool' ? '工具的应用视图' : `${mAppView[1]} 的应用视图`;
+                const mScrollTo = v.match(/^Scroll to:\s*(.+?) on page (\d+)$/i);
+                if (mScrollTo) return `滚动到第 ${mScrollTo[2]} 页的 ${mScrollTo[1]}`;
+                const mNoLang = v.match(/^No matching languages for "(.+)"$/i);
+                if (mNoLang) return `未找到匹配“${mNoLang[1]}”的语言`;
+                const mDelRec = v.match(/^This deletes (\d+) call recordings? \((.+)\)$/i);
+                if (mDelRec) return `这将删除 ${mDelRec[1]} 条通话录音（${mDelRec[2]}）`;
+                const mLowCtr = v.match(/^Low contrast ratio \(([\d.]+:1)\)\. Text may be hard to read\.?$/i);
+                if (mLowCtr) return `对比度较低（${mLowCtr[1]}），文字可能难以阅读。`;
+                const mToolFor = v.match(/^(Enable|Disable) (.+?) tool for (.+)$/i);
+                if (mToolFor) return `为 ${mToolFor[3]} ${mToolFor[1].toLowerCase() === 'enable' ? '启用' : '禁用'} ${mToolFor[2]} 工具`;
+                const mAllRev = v.match(/^All (\d+) will be revoked\. The plugin will ask before doing this again\.?$/i);
+                if (mAllRev) return `全部 ${mAllRev[1]} 项权限将被撤销。下次执行此操作前插件将重新询问。`;
+                const mRevAll = v.match(/^Revoke all:\s*(.+)$/i);
+                if (mRevAll) return `全部撤销：${mRevAll[1]}`;
+                const mRev = v.match(/^Revoke:\s*(.+)$/i);
+                if (mRev) return `撤销：${mRev[1]}`;
+                const mPerm = v.match(/^Permission:\s*(.+)$/i);
+                if (mPerm) return `权限：${lookup(mPerm[1]) || mPerm[1]}`;
+                const mFixAg = v.match(/^Fix with Agent:\s*(.+)$/i);
+                if (mFixAg) return `使用智能体修复：${mFixAg[1]}`;
+                const mCost = v.match(/^Cost summary:\s*(.+)$/i);
+                if (mCost) return `费用摘要：${mCost[1]}`;
+                const mDet = v.match(/^Detached at ([0-9a-f]{7,40})$/i);
+                if (mDet) return `分离头指针于 ${mDet[1]}`;
+                const mReadTerm = v.match(/^(Reading|Read) terminal:\s*(.*)$/i);
+                if (mReadTerm) return (mReadTerm[1].toLowerCase() === 'reading' ? '正在读取终端：' : '已读取终端：') + mReadTerm[2];
+                const mReplyThr = v.match(/^Reply in thread to (.+)$/i);
+                if (mReplyThr) return `在话题中回复 ${mReplyThr[1]}`;
+                const mMsgFrom = v.match(/^Message from (.+)$/i);
+                if (mMsgFrom && !isLongProse(v)) return `来自 ${mMsgFrom[1]} 的消息`;
+                const mStarted = v.match(/^Started (during|from)\s+(.+)$/i);
+                if (mStarted && !isLongProse(v)) {
+                    const origTarget = /^main conversation$/i.test(mStarted[2]) ? '主会话' : mStarted[2];
+                    return (mStarted[1].toLowerCase() === 'during' ? '发起于对话期间：' : '发起自 ') + origTarget;
+                }
+                const mOpenSys = v.match(/^Open URL in system browser:\s*(.+)$/i);
+                if (mOpenSys) return `在系统浏览器中打开链接：${mOpenSys[1]}`;
+                const mShowDir = v.match(/^Show (.+?) in folder$/i);
+                if (mShowDir) return `在文件夹中显示 ${mShowDir[1]}`;
+                const mRetryUp = v.match(/^Retry uploading (.+)$/i);
+                if (mRetryUp) return `重试上传 ${mRetryUp[1]}`;
+                const mUpFail = v.match(/^Upload failed for (.+)$/i);
+                if (mUpFail) return `${mUpFail[1]} 上传失败`;
+                const mUploading = v.match(/^Uploading (.+)$/i);
+                if (mUploading && !isLongProse(v)) return `正在上传 ${mUploading[1]}`;
+                const mMoreOpt = v.match(/^More options for (.+)$/i);
+                if (mMoreOpt) return `${mMoreOpt[1]} 的更多选项`;
+                const mMoreFor = v.match(/^More for (.+)$/i);
+                if (mMoreFor) return `${mMoreFor[1]} 的更多内容`;
+                const mDismiss = v.match(/^Dismiss:\s*(.+)$/i);
+                if (mDismiss) return `忽略：${mDismiss[1]}`;
+                const mProj = v.match(/^Project:\s*(.+)$/i);
+                if (mProj) return `项目：${mProj[1]}`;
+                const mHelpImp = v.match(/^Help us improve (.+?)\.?$/i);
+                if (mHelpImp) return `帮助我们改进 ${mHelpImp[1]}。`;
+                const mTrig = v.match(/^Triggered (.+)$/i);
+                if (mTrig && !isLongProse(v)) {
+                    const tSub = translateDynamicText(mTrig[1], mTrig[1]) || lookup(mTrig[1]) || mTrig[1];
+                    return `触发于 ${tSub}`;
+                }
+                const mWslSet = v.match(/^Setting up WSL:\s*(.+)$/i);
+                if (mWslSet) return `正在配置 WSL：${mWslSet[1]}`;
+                const mSshTitle = v.match(/^SSH:\s*(.+)$/i);
+                if (mSshTitle) return `SSH：${mSshTitle[1]}`;
+                const mReconn = v.match(/^Reconnecting to (.+?)(?:\.{3}|…)?$/i);
+                if (mReconn) return `正在重新连接到 ${mReconn[1]}…`;
+                const mDisconn = v.match(/^Disconnected from (.+)$/i);
+                if (mDisconn) return `已与 ${mDisconn[1]} 断开连接`;
+                const mSrvStop = v.match(/^Its server on (.+?) stopped, and its agents with it\.?$/i);
+                if (mSrvStop) return `${mSrvStop[1]} 上的服务端已停止，其上的智能体也已随之停止。`;
+                // 更具体的 unless 句式必须在短句之前判定，防止被 (.+?)\.?$ 抢先吞掉
+                const mAgUnless = v.match(/^Agents keep running on (.+?) unless its server stopped\.?$/i);
+                if (mAgUnless) return `除非服务端停止，否则智能体仍会在 ${mAgUnless[1]} 上继续运行。`;
+                const mAgKeep = v.match(/^Agents keep running on (.+?)\.?$/i);
+                if (mAgKeep) return `智能体仍在 ${mAgKeep[1]} 上继续运行。`;
+                const mAgStop = v.match(/^Its agents on (.+?) stopped with it\.?$/i);
+                if (mAgStop) return `${mAgStop[1]} 上的智能体已随之停止。`;
+                const mTrust = v.match(/^Trust (.+?)\?$/i);
+                if (mTrust && !isLongProse(v)) return `是否信任 ${mTrust[1]}？`;
+                const mAddAgent = v.match(/^Add (.+?) to ssh-agent\?$/i);
+                if (mAddAgent) return `是否将 ${mAddAgent[1]} 添加到 ssh-agent？`;
+                const mQFrom = v.match(/^Question from (.+)$/i);
+                if (mQFrom && !isLongProse(v)) return `来自 ${mQFrom[1]} 的询问`;
+                const mVerCode = v.match(/^Verification code for (.+)$/i);
+                if (mVerCode) return `${mVerCode[1]} 的验证码`;
+                const mSshSec = v.match(/^(Current password|New password|Confirm new password|Password|Passphrase|PIN) for (.+)$/i);
+                if (mSshSec) {
+                    const secMap = { 'current password': '当前密码', 'new password': '新密码', 'confirm new password': '确认新密码', 'password': '密码', 'passphrase': '密码短语', 'pin': ' PIN 码' };
+                    return `${mSshSec[2]} 的${secMap[mSshSec[1].toLowerCase()] || mSshSec[1]}`;
+                }
+                const mSignIn = v.match(/^Sign in to (.+)$/i);
+                if (mSignIn && !isLongProse(v)) return `登录到 ${mSignIn[1]}`;
+                const mMicWin = v.match(/^The page in this window comes from (.+?)\. If you allow it, that host can use this computer's microphone for voice whenever one of its windows is open\. Antigravity asks again after you quit it\.?$/i);
+                if (mMicWin) return `此窗口中的页面来自 ${mMicWin[1]}。如果允许，只要该主机的任意窗口处于打开状态，它就可以使用此计算机的麦克风进行语音交互。退出 Antigravity 后将再次询问。`;
+                const mSignWin = v.match(/^Continue only if you just chose to sign in from the (.+?) window\. Your browser opens the sign-in page; once you sign in, (.+?) gets access to that account\.?(?:\s*Sign-in page:\s*(.+))?$/i);
+                if (mSignWin) return `仅在您刚选择从 ${mSignWin[1]} 窗口登录时才继续。您的浏览器将打开登录页面；登录后，${mSignWin[2]} 将获得该账号的访问权限。${mSignWin[3] ? '\n登录页面：' + mSignWin[3] : ''}`;
+                const mSignOrg = v.match(/^Continue only if you just chose to sign in with your organization in this window\. (.+?) will get access to your organization's Google Cloud account\.?(?:\s*Sign-in page:\s*(.+))?$/i);
+                if (mSignOrg) return `仅在您刚选择在此窗口中使用组织账号登录时才继续。${mSignOrg[1]} 将获得您组织的 Google Cloud 账号访问权限。${mSignOrg[2] ? '\n登录页面：' + mSignOrg[2] : ''}`;
+                return null;
+            }
+        },
+        // 2.36.0 数字/符号/变量前缀通用动态规则
+        {
+            words: null,
+            generic: true,
+            run(v) {
+                const mStepsDone = v.match(/^(\d+) of (\d+) steps done$/i);
+                if (mStepsDone) return `已完成 ${mStepsDone[1]} / ${mStepsDone[2]} 步`;
+                const mNeedIn = v.match(/^(\d+) needing your input$/i);
+                if (mNeedIn) return `${mNeedIn[1]} 项需要您的输入`;
+                const mWaitOn = v.match(/^(\d+) waiting on you$/i);
+                if (mWaitOn) return `${mWaitOn[1]} 项等待您处理`;
+                const mPlusMore = v.match(/^\+(\d+) more$/i);
+                if (mPlusMore) return `还有 +${mPlusMore[1]} 项`;
+                const mCelVals = v.match(/^(\d+) CEL values?$/i);
+                if (mCelVals) return `${mCelVals[1]} 个 CEL 值`;
+                const mShowingOf = v.match(/^(.+?),\s*showing (\d+) of (\d+)$/i);
+                if (mShowingOf) return `${lookup(mShowingOf[1]) || mShowingOf[1]}，显示 ${mShowingOf[2]} / ${mShowingOf[3]}`;
+                const mVoiceOf = v.match(/^(.+?),\s*voice (\d+) of (\d+)$/i);
+                if (mVoiceOf) return `${mVoiceOf[1]}，第 ${mVoiceOf[2]} / ${mVoiceOf[3]} 种语音`;
+                const mSplitRes = v.match(/^(.+?)\s*[—–-]\s*restore split view$/i);
+                if (mSplitRes) return `${lookup(mSplitRes[1]) || mSplitRes[1]} — 恢复分屏视图`;
+                const mDlProg = v.match(/^(.+?) download progress$/i);
+                if (mDlProg) return `${mDlProg[1]} 下载进度`;
+                const mPlanTog = v.match(/^(.+?)\.\s*(Hide|Show) plan$/i);
+                if (mPlanTog) return `${mPlanTog[1]}。${mPlanTog[2].toLowerCase() === 'hide' ? '隐藏' : '显示'}计划`;
+                const mSwMic = v.match(/^(.+?)\.\s*Switch mic$/i);
+                if (mSwMic) return `${mSwMic[1]}。切换麦克风`;
+                const mSiteInfo = v.match(/^(.+?)\.\s*View site information$/i);
+                if (mSiteInfo) return `${lookup(mSiteInfo[1]) || mSiteInfo[1]}。查看站点信息`;
+                const mColPick = v.match(/^(.+?) color picker$/i);
+                if (mColPick) return `${lookup(mColPick[1]) || mColPick[1]} 颜色选择器`;
                 return null;
             }
         }

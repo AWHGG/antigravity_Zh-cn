@@ -39,8 +39,34 @@ module.exports = [
         }
     },
     {
+        // IDE 主进程 ESM 核心源文件
+        files: ['src/**/*.mjs'],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: 'module',
+            globals: {
+                ...globals.node,
+                DICT_PLACEHOLDER: 'readonly',
+                RENDERER_CODE_PLACEHOLDER: 'readonly',
+                AG_I18N_VERSION: 'readonly',
+                norm: 'readonly',
+                lookup: 'readonly',
+                lookupExact: 'readonly',
+                translateString: 'readonly',
+                translateWithShortcut: 'readonly',
+                translateDynamicText: 'readonly',
+                isCodeLikeText: 'readonly',
+                translateCompoundTitle: 'readonly'
+            }
+        },
+        rules: {
+            'no-empty': ['error', { allowEmptyCatch: true }],
+            'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }]
+        }
+    },
+    {
         // 宿主与维护脚本：Node.js 环境
-        files: ['localization_engine.js', 'scratch/**/*.js'],
+        files: ['localization_engine.js', 'localization_engine_ide.js', 'scratch/**/*.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'commonjs',

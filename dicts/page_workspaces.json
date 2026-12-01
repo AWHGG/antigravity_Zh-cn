@@ -472,5 +472,13 @@
   "Create a new Fig workspace from your initial prompt. Customize in General Settings, under Advanced.": "根据您的初始提示词创建新的 Fig 工作区。可在“通用”设置的“高级”栏中自定义。",
   "Checking whether another host still runs your Antigravity server…": "正在检查是否有其他主机仍在运行您的 Antigravity 服务端…",
   "Waiting for your answer…": "正在等待您的回复…",
-  "Connecting to": "正在连接到"
+  "Connecting to": "正在连接到",
+  "New Remote Project": "新建远程项目",
+  "Clone from Remote": "从远程克隆",
+  "Clone from This Computer": "从此计算机克隆",
+  "Fork in Current Folder": "在当前文件夹中分叉",
+  "Fork in New Git Worktree": "在新的 Git Worktree 中分叉",
+  "Creates a git worktree of this repository, with a working copy of its own.": "为此仓库创建一个拥有独立工作副本的 Git Worktree。",
+  "Project location": "项目位置",
+  "Git-on-Borg repository used when creating a new Cog workspace from your initial prompt (e.g., chromium/chromium/src or android/platform/superproject).": "根据您的初始提示词创建新 Cog 工作区时使用的 Git-on-Borg 仓库（例如 chromium/chromium/src 或 android/platform/superproject）。"
 }

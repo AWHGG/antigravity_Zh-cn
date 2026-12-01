@@ -1611,6 +1611,280 @@ console.log('\n[9] Antigravity 2.33.0 DOM 边界、分片回滚、Session 隔离
     injectedUrls[0] === 'window:default:https://127.0.0.1:62300/' &&
     injectedUrls[1] === 'window:default:data:text/html;charset=utf-8,<h1>HUD</h1>',
     JSON.stringify(injectedUrls));
+
+  // === Antigravity 2.36.0 DOM 熔断、分层下推、属性保护与动态句式全量回归 ===
+  {
+    const html236 = `
+      <div id="root236">
+        <!-- 1. CSV 查看器：外层工具栏放行，内部 csv-scroll-viewport 网格整树硬切 -->
+        <div data-testid="csv-file-viewer">
+          <input id="csv-filter" data-testid="csv-filter-input" placeholder="Filter rows..." aria-label="Filter rows" />
+          <span id="csv-count" data-testid="csv-row-count">12 / 100 rows</span>
+          <div data-testid="csv-scroll-viewport" role="grid">
+            <div role="columnheader" id="csv-h1">Status</div>
+            <div role="gridcell" id="csv-c1">Open</div>
+            <div role="gridcell" id="csv-c2">High</div>
+          </div>
+        </div>
+        <!-- 2. PDF 查看器：外层按钮放行，内部 pdf-text-layer 整树硬切 -->
+        <div data-testid="pdf-viewport">
+          <button id="pdf-dl" title="Download">Download</button>
+          <div data-testid="pdf-text-layer" class="textLayer">
+            <span id="pdf-t1">Open</span>
+            <span id="pdf-t2">Settings</span>
+          </div>
+        </div>
+        <!-- 3. 队友消息气泡 / AI 规划正文 / 多选题 / 步骤清单硬切 -->
+        <div data-testid="teammate-message-bubble">
+          <div id="tm-msg" data-testid="teammate-message-content">Continue</div>
+        </div>
+        <div id="plan-resp" data-testid="planner-response-text"><span>Open</span></div>
+        <div id="prog-resp" data-testid="progress-update-response-text"><span>Cancel</span></div>
+        <div data-testid="ask-question-card">
+          <div id="aq-hdr" data-testid="ask-question-header-text">Open Settings?</div>
+          <div id="aq-opt" data-testid="ask-question-option-text">Cancel</div>
+          <div id="aq-ro" data-testid="ask-question-entry-readonly"><span>Open</span></div>
+          <button id="aq-cancel" aria-label="Cancel questionnaire">Cancel</button>
+        </div>
+        <li id="step-item" data-testid="step-plan-item"><span class="truncate">Build and Cancel</span></li>
+        <!-- 4. 实时语音转录与摘要：正文/人名硬切，pending 提示放行 -->
+        <div id="live-u" data-testid="live-user-turn"><p>Open</p></div>
+        <div id="live-a" data-testid="live-agent-turn"><p>Settings</p></div>
+        <span data-testid="voice-transcript-summary">
+          <span id="vts-lead" data-testid="voice-transcript-summary-lead">Open</span>
+          <span id="vts-pt" data-testid="voice-transcript-summary-point"><span>Cancel</span></span>
+          <span id="vts-pend" data-testid="voice-transcript-summary-pending">Loading...</span>
+        </span>
+        <div id="vp-name" data-testid="voice-picker-name">Open</div>
+        <!-- 5. 内置浏览器下载/网页弹窗/安全面板/设备选择器/外链硬切，同级按钮放行 -->
+        <div data-testid="webview-download-item">
+          <span id="dl-fname" data-testid="webview-download-filename">Open</span>
+          <span id="dl-badge" data-testid="webview-download-agent-badge">Agent</span>
+        </div>
+        <div data-testid="webview-prompt-card">
+          <div id="wp-orig" data-testid="webview-prompt-origin">Open</div>
+          <div id="wp-msg" data-testid="webview-prompt-message">Cancel</div>
+          <button id="wp-ok" data-testid="webview-prompt-ok">OK</button>
+        </div>
+        <span id="url-host" data-testid="url-security-host">Open</span>
+        <div id="ext-uri" data-testid="external-link-confirm-uri"><span>Open</span></div>
+        <div id="cert-code" data-testid="browser-cert-error-code">Open</div>
+        <button id="dev-opt" data-testid="webview-device-chooser-option">Open</button>
+        <div id="ac-opt" data-testid="browser-autocomplete-option"><span>Open</span></div>
+        <div id="cred-hosts" data-testid="credential-host-chips"><span>Open</span></div>
+        <div id="lsp-ref" data-testid="lsp-reference-item"><span>Open</span></div>
+        <div id="sess-title" data-testid="session-ref-title">Open</div>
+        <div id="sess-snip" data-testid="session-ref-snippet">Cancel</div>
+        <div id="sq-hdr-wrap">
+          <span id="sq-prefix" data-testid="side-question-tab-header-prefix">Side Question: </span>
+          <span id="sq-name" data-testid="side-question-tab-header-name">Open</span>
+        </div>
+        <!-- 6. 分层下推复合容器（严格自外向内，零 closest） -->
+        <li data-testid="browser-site-data-site">
+          <div>
+            <span id="site-domain" class="truncate">Open</span>
+            <span id="site-cookies">3 cookies</span>
+          </div>
+          <button id="site-del" aria-label="Delete cookies for example.com"></button>
+        </li>
+        <a data-testid="sidebar-agent-row-a1">
+          <span><span id="sa-name" class="truncate">Open</span><span id="sa-st">Running</span></span>
+          <span id="sa-wait" aria-label="2 waiting on you">2</span>
+        </a>
+        <div data-testid="feed-card-body">
+          <h3 id="fc-title" class="min-w-0 truncate">Open</h3>
+          <span id="fc-sub" class="truncate">Settings</span>
+          <span id="fc-badge">Needs you</span>
+          <p id="fc-reply" data-testid="feed-card-latest-reply">Cancel</p>
+          <span id="fc-doing" data-testid="feed-card-now-doing" class="truncate">Delete</span>
+          <div id="fc-prog" data-testid="feed-card-step-progress" aria-label="2 of 5 steps done">2 of 5 steps done</div>
+          <div data-testid="feed-card-plan"><div id="fc-plan-name" class="truncate">Open</div><span id="fc-plan-btn">View plan</span></div>
+        </div>
+        <div data-testid="running-row">
+          <span id="rr-title" class="text-foreground truncate">Open</span>
+          <span id="rr-st">Still running</span>
+          <button id="rr-stop" tooltip="Stop" title="Stop">Stop</button>
+        </div>
+        <span data-testid="side-question-question">
+          <span id="sqq-pre" class="shrink-0">Side Question:</span>
+          <span id="sqq-txt" class="truncate">Open</span>
+        </span>
+        <button data-testid="bottom-terminal-panel-active-shell">
+          <span id="bt-shell" class="truncate font-normal">Open</span>
+        </button>
+        <!-- 7. 排队消息卡片：有正文被 SCOPE_USER_TURN 硬切，空消息放行 -->
+        <div data-testid="queued-messages-card">
+          <div data-queued-msg-id="q1">
+            <div id="qm-text" data-quotable="true" class="whitespace-pre-wrap flex-1 line-clamp-2">Continue</div>
+            <button id="qm-del">Delete</button>
+          </div>
+          <div data-queued-msg-id="q2">
+            <span id="qm-empty" class="text-muted-foreground line-clamp-2">Empty message</span>
+          </div>
+        </div>
+        <!-- 8. 权限触发命令行：翻译 Command: 前缀，保护 .font-mono 正文与自身 title -->
+        <div id="ptc" data-testid="permission-trigger-command" title="Open">Command: <span id="ptc-cmd" class="font-mono">Open</span></div>
+        <!-- 9. 2.36.0 新增静态文案与动态句式 -->
+        <div id="dyn236">
+          <span id="d-turn">Turn 2 of 5</span>
+          <span id="d-qof">Question 1 of 3</span>
+          <span id="d-selside">Select Sidebar Item 2</span>
+          <span id="d-brcur">Branch, current: main</span>
+          <span id="d-resdraft">Resume 1 comment draft</span>
+          <span id="d-cplink">Copied link to Demo</span>
+          <span id="d-editsq">Edit side question title: Demo</span>
+          <span id="d-rmctx">Remove context from app.ts</span>
+          <span id="d-failconv">Couldn't archive conversation</span>
+          <span id="d-wsl">Setting up WSL: Ubuntu</span>
+          <span id="d-ssh">SSH: devbox</span>
+          <span id="d-reconn">Reconnecting to devbox…</span>
+          <span id="d-disconn">Disconnected from devbox</span>
+          <span id="d-ag-unless">Agents keep running on devbox unless its server stopped.</span>
+          <span id="d-ag-keep">Agents keep running on devbox.</span>
+          <span id="d-trust">Trust devbox?</span>
+          <span id="d-connany">Connect to devbox anyway?</span>
+          <span id="d-pass">Password for me@devbox</span>
+          <span id="d-need">2 needing your input</span>
+          <span id="d-plus">+4 more</span>
+          <span id="d-voice">Arlo, voice 1 of 8</span>
+          <span id="d-allrev">All 3 will be revoked. The plugin will ask before doing this again.</span>
+          <span id="s-orch">Orchestrator</span>
+          <span id="s-exec">Executor Model</span>
+          <span id="s-inbox">Inbox Mode</span>
+          <span id="s-nsec">Network Secret</span>
+          <span id="s-pperm">Plugin permissions</span>
+        </div>
+      </div>
+    `;
+    const dom236 = await runEngine(html236);
+    const d2 = dom236.window.document;
+    check('2.36.0 CSV 硬切/放行：外层工具栏与行数翻译，csv-scroll-viewport 表格数据保留原文',
+      d2.getElementById('csv-filter').getAttribute('placeholder') === '筛选行...' &&
+      d2.getElementById('csv-count').textContent === '12 / 100 行' &&
+      d2.getElementById('csv-h1').textContent === 'Status' &&
+      d2.getElementById('csv-c1').textContent === 'Open' &&
+      d2.getElementById('csv-c2').textContent === 'High',
+      JSON.stringify([d2.getElementById('csv-filter').getAttribute('placeholder'), d2.getElementById('csv-count').textContent, d2.getElementById('csv-c1').textContent]));
+    check('2.36.0 PDF 硬切/放行：外层下载按钮翻译，pdf-text-layer 文档正文保留原文',
+      d2.getElementById('pdf-dl').textContent === '下载' &&
+      d2.getElementById('pdf-t1').textContent === 'Open' &&
+      d2.getElementById('pdf-t2').textContent === 'Settings');
+    check('2.36.0 队友消息/AI 规划/多选题/步骤清单硬切，同级取消按钮放行',
+      d2.getElementById('tm-msg').textContent === 'Continue' &&
+      d2.getElementById('plan-resp').textContent === 'Open' &&
+      d2.getElementById('prog-resp').textContent === 'Cancel' &&
+      d2.getElementById('aq-hdr').textContent === 'Open Settings?' &&
+      d2.getElementById('aq-opt').textContent === 'Cancel' &&
+      d2.getElementById('aq-ro').textContent === 'Open' &&
+      d2.getElementById('aq-cancel').textContent === '取消' &&
+      d2.getElementById('aq-cancel').getAttribute('aria-label') === '取消问卷' &&
+      d2.getElementById('step-item').textContent === 'Build and Cancel');
+    check('2.36.0 实时语音与摘要硬切：正文与人名免翻，pending 状态放行',
+      d2.getElementById('live-u').textContent === 'Open' &&
+      d2.getElementById('live-a').textContent === 'Settings' &&
+      d2.getElementById('vts-lead').textContent === 'Open' &&
+      d2.getElementById('vts-pt').textContent === 'Cancel' &&
+      d2.getElementById('vts-pend').textContent === '正在加载...' &&
+      d2.getElementById('vp-name').textContent === 'Open');
+    check('2.36.0 内置浏览器/凭据/LSP/会话引用/侧栏追问标题硬切，同级 UI 放行',
+      d2.getElementById('dl-fname').textContent === 'Open' &&
+      d2.getElementById('dl-badge').textContent === '智能体' &&
+      d2.getElementById('wp-orig').textContent === 'Open' &&
+      d2.getElementById('wp-msg').textContent === 'Cancel' &&
+      d2.getElementById('wp-ok').textContent === '确定' &&
+      d2.getElementById('url-host').textContent === 'Open' &&
+      d2.getElementById('ext-uri').textContent === 'Open' &&
+      d2.getElementById('cert-code').textContent === 'Open' &&
+      d2.getElementById('dev-opt').textContent === 'Open' &&
+      d2.getElementById('ac-opt').textContent === 'Open' &&
+      d2.getElementById('cred-hosts').textContent === 'Open' &&
+      d2.getElementById('lsp-ref').textContent === 'Open' &&
+      d2.getElementById('sess-title').textContent === 'Open' &&
+      d2.getElementById('sess-snip').textContent === 'Cancel' &&
+      d2.getElementById('sq-prefix').textContent === '侧栏追问： ' &&
+      d2.getElementById('sq-name').textContent === 'Open',
+      JSON.stringify([d2.getElementById('sq-prefix').textContent, d2.getElementById('dl-badge').textContent]));
+    check('2.36.0 分层下推：browser-site-data-site / sidebar-agent-row / feed-card-body / running-row / side-question-question / active-shell',
+      d2.getElementById('site-domain').textContent === 'Open' &&
+      d2.getElementById('site-cookies').textContent === '3 个 Cookie' &&
+      d2.getElementById('site-del').getAttribute('aria-label') === '删除 example.com 的 Cookie' &&
+      d2.getElementById('sa-name').textContent === 'Open' &&
+      d2.getElementById('sa-st').textContent === '正在运行' &&
+      d2.getElementById('sa-wait').getAttribute('aria-label') === '2 项等待您处理' &&
+      d2.getElementById('fc-title').textContent === 'Open' &&
+      d2.getElementById('fc-sub').textContent === 'Settings' &&
+      d2.getElementById('fc-badge').textContent === '需要您处理' &&
+      d2.getElementById('fc-reply').textContent === 'Cancel' &&
+      d2.getElementById('fc-doing').textContent === 'Delete' &&
+      d2.getElementById('fc-prog').textContent === '已完成 2 / 5 步' &&
+      d2.getElementById('fc-plan-name').textContent === 'Open' &&
+      d2.getElementById('fc-plan-btn').textContent === '查看计划' &&
+      d2.getElementById('rr-title').textContent === 'Open' &&
+      d2.getElementById('rr-st').textContent === '仍在运行' &&
+      d2.getElementById('rr-stop').textContent === '停止' &&
+      d2.getElementById('sqq-pre').textContent === '侧栏追问：' &&
+      d2.getElementById('sqq-txt').textContent === 'Open' &&
+      d2.getElementById('bt-shell').textContent === 'Open',
+      JSON.stringify([
+        d2.getElementById('site-cookies').textContent,
+        d2.getElementById('fc-badge').textContent,
+        d2.getElementById('fc-prog').textContent,
+        d2.getElementById('sqq-pre').textContent
+      ]));
+    check('2.36.0 排队消息下推：用户排队文本被 SCOPE_USER_TURN 硬切，空消息与删除按钮放行',
+      d2.getElementById('qm-text').textContent === 'Continue' &&
+      d2.getElementById('qm-del').textContent === '删除' &&
+      d2.getElementById('qm-empty').textContent === '空消息',
+      JSON.stringify([d2.getElementById('qm-text').textContent, d2.getElementById('qm-empty').textContent]));
+    // 动态属性赋值验证：permission-trigger-command 的 title 不被翻译，.font-mono 命令免翻
+    const ptcEl = d2.getElementById('ptc');
+    ptcEl.setAttribute('title', 'Cancel');
+    const ptcAfterSetAttr = ptcEl.getAttribute('title');
+    ptcEl.title = 'Settings';
+    const ptcAfterProp = ptcEl.title;
+    check('2.36.0 permission-trigger-command：翻译前缀、硬切 .font-mono 命令且保护自身 title（静态+动态）',
+      ptcEl.firstChild.nodeValue === '执行命令： ' &&
+      d2.getElementById('ptc-cmd').textContent === 'Open' &&
+      ptcAfterSetAttr === 'Cancel' &&
+      ptcAfterProp === 'Settings',
+      JSON.stringify([ptcEl.firstChild.nodeValue, d2.getElementById('ptc-cmd').textContent, ptcAfterSetAttr, ptcAfterProp]));
+    check('2.36.0 动态句式全量验证（含 unless 长句不被短句抢先吞掉）',
+      d2.getElementById('d-turn').textContent === '第 2 / 5 轮' &&
+      d2.getElementById('d-qof').textContent === '第 1 / 3 个问题' &&
+      d2.getElementById('d-selside').textContent === '选择侧边栏第 2 项' &&
+      d2.getElementById('d-brcur').textContent === '分支，当前：main' &&
+      d2.getElementById('d-resdraft').textContent === '继续编辑 1 份批注草稿' &&
+      d2.getElementById('d-cplink').textContent === '已复制链接：Demo' &&
+      d2.getElementById('d-editsq').textContent === '编辑侧栏追问标题：Demo' &&
+      d2.getElementById('d-rmctx').textContent === '移除来自 app.ts 的上下文' &&
+      d2.getElementById('d-failconv').textContent === '无法归档会话' &&
+      d2.getElementById('d-wsl').textContent === '正在配置 WSL：Ubuntu' &&
+      d2.getElementById('d-ssh').textContent === 'SSH：devbox' &&
+      d2.getElementById('d-reconn').textContent === '正在重新连接到 devbox…' &&
+      d2.getElementById('d-disconn').textContent === '已与 devbox 断开连接' &&
+      d2.getElementById('d-ag-unless').textContent === '除非服务端停止，否则智能体仍会在 devbox 上继续运行。' &&
+      d2.getElementById('d-ag-keep').textContent === '智能体仍在 devbox 上继续运行。' &&
+      d2.getElementById('d-trust').textContent === '是否信任 devbox？' &&
+      d2.getElementById('d-connany').textContent === '是否仍要连接到 devbox？' &&
+      d2.getElementById('d-pass').textContent === 'me@devbox 的密码' &&
+      d2.getElementById('d-need').textContent === '2 项需要您的输入' &&
+      d2.getElementById('d-plus').textContent === '还有 +4 项' &&
+      d2.getElementById('d-voice').textContent === 'Arlo，第 1 / 8 种语音' &&
+      d2.getElementById('d-allrev').textContent === '全部 3 项权限将被撤销。下次执行此操作前插件将重新询问。',
+      JSON.stringify([
+        d2.getElementById('d-ag-unless').textContent,
+        d2.getElementById('d-ag-keep').textContent,
+        d2.getElementById('d-pass').textContent,
+        d2.getElementById('d-voice').textContent
+      ]));
+    check('2.36.0 静态字典新增词条验证（编排器/收件箱模式/网络密钥/插件权限）',
+      d2.getElementById('s-orch').textContent === '编排器' &&
+      d2.getElementById('s-exec').textContent === '执行器模型' &&
+      d2.getElementById('s-inbox').textContent === '收件箱模式' &&
+      d2.getElementById('s-nsec').textContent === '网络密钥' &&
+      d2.getElementById('s-pperm').textContent === '插件权限');
+    dom236.window.close();
+  }
 }
 
 fs.rmSync(ASAR_DIR, { recursive: true, force: true });

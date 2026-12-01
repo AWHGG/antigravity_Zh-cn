@@ -22,10 +22,12 @@
 
 | 脚本 | 作用说明 |
 | --- | --- |
-| **`双击安装中文汉化.bat`** | 安装或更新汉化。运行时可选择左上角品牌名展示方式（[1] 保持英文 Antigravity / [2] 隐藏 / [3] 显示中文“反重力”）。自动探测安装目录、关闭运行中进程、备份原版并注入引擎，完成后自动重启客户端。 |
-| **`双击卸载还原官方英文.bat`** | 一键恢复官方原版。使用官方备份包 `app.asar.bak` 覆盖恢复，彻底清除汉化代码并清理备份文件。 |
+| **`双击安装中文汉化.bat`** | 安装或更新 **Antigravity 客户端**汉化。运行时可选择左上角品牌名展示方式（[1] 保持英文 Antigravity / [2] 隐藏 / [3] 显示中文“反重力”）。自动探测安装目录、关闭运行中进程、备份原版并注入引擎，完成后自动重启客户端。 |
+| **`双击卸载还原官方英文.bat`** | 一键恢复 **Antigravity 客户端**官方原版。使用官方备份包 `app.asar.bak` 覆盖恢复，彻底清除汉化代码并清理备份文件。 |
+| **`双击安装IDE中文汉化.bat`** | 安装或更新 **Antigravity IDE** 增量补齐汉化（配合官方 VS Code 简体中文语言包使用）。使用独立 IDE 词典 `dicts_ide/`，通过 ESM 单点主进程拦截 + 内置扩展原生 `package.nls.zh-cn.json` 本地化，精准汉化语言包未覆盖的 Antigravity 专属界面与 Agent 面板，且不改动 `product.json` 校验文件（无“安装已损坏”提示）。 |
+| **`双击卸载还原IDE官方英文.bat`** | 一键无损恢复 **Antigravity IDE** 官方原版，自动还原 `out/main.js` 与内置扩展 `package.json` 并清理所有新增文件与备份目录。 |
 
-安装与还原的全程日志会自动记录在 `_install_log.txt` 中，方便排查安装问题。
+安装与还原的全程日志会自动记录在 `_install_log.txt`（客户端）与 `_install_ide_log.txt`（IDE）中，方便排查安装问题。
 
 ---
 
@@ -191,7 +193,7 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 
 | 组成部分 | 典型内存占用 | 占用原因与生命周期 | 优化与控制机制 |
 | :--- | :--- | :--- | :--- |
-| **字典查找表 (`map` + `lowerMap`)** | **~ 1 MB** | 预编译 4,597 个中英文映射项（字典 JSON 约 270.1 KB），常驻内存供 O(1) 查询 | 在注入代码中直接以 JSON 字符串嵌入，启动时单次解析为两个原生 `Map`，不产生重复对象分配。 |
+| **字典查找表 (`map` + `lowerMap`)** | **~ 1 MB** | 预编译 5,914 个中英文映射项（字典 JSON 约 340.8 KB），常驻内存供 O(1) 查询 | 在注入代码中直接以 JSON 字符串嵌入，启动时单次解析为两个原生 `Map`，不产生重复对象分配。 |
 | **已翻译节点缓存 (`translatedValues`)** | **~ 50 KB - 300 KB** | 记录活跃 DOM 文本节点与其已翻译文本，防止重复处理 | 采用 **`WeakMap` 弱引用机制**，键为 DOM Node。当页面元素随路由或组件销毁时，映射关系由 V8 垃圾回收器（GC）自动释放，完全杜绝内存泄漏。 |
 | **变动待处理队列 (`pendingNodeTargets` + `pendingAttrTargets`)** | **< 10 KB** | 缓冲大批量 DOM 突发变动时的待校验节点与属性集合 | 设置 **200 个节点硬上限**，超出部分触发 `scheduleOverflowRescan` 从根节点自外向内重扫兜底，防止队列膨胀与漏译。 |
 | **漏译采集池 (`missedTexts`)** | **< 200 KB** | 记录当前会话遇到的未翻译英文文本供 CDP 导出 | 设置 `MISSED_TEXTS_MAX = 5000` 容量上限，仅在非禁区且包含英文字母时记录。 |
@@ -264,7 +266,7 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 | `dict_quality_check.js` | 检查同文件内大小写变体不一致、换行符残留、超长译文及用于防误译的身份键。 |
 | `mainproc_keys_check.js` | 检查主进程菜单、托盘、对话框关键文案在字典中的覆盖情况。 |
 | `enum_group_check.js` | 内置 38 组系统枚举词（程度/频率/方向/状态等），检查是否存在“部分翻译、部分遗留英文”的半翻译现象。 |
-| `engine_fix_test.js` | 运行 475 项自动化回归测试，涵盖源文件结构完整性、严格自外向内（零 `.closest(`）铁律校验、JS 语法、jsdom 真实 DOM 行为（含 v44.9.1 DOM 层次熔断与 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（游离态不抢跑+禁区内全路径不翻译）、字典精确命中前置（代码样词条激活与大小写守卫）、observer 属性精准翻译、品牌模式运行期全链路、asar 头解析与状态机判定。 |
+| `engine_fix_test.js` | 运行 655 项自动化回归测试，涵盖源文件结构完整性、严格自外向内（零 `.closest(`、零 `.parentElement`/`.parentNode`）铁律校验、JS 语法、jsdom 真实 DOM 行为（含 Antigravity 2.36.0 / Electron 44.9.1 DOM 层次熔断与 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（游离态不抢跑+禁区内全路径不翻译）、字典精确命中前置（代码样词条激活与大小写守卫）、observer 属性精准翻译、品牌模式运行期全链路、asar 头解析与状态机判定。 |
 
 运行自动化测试（引擎回归 + 字典结构/质量/主进程覆盖/枚举组四道质量门禁，任一失败即退出非零）：
 ```bash
@@ -297,4 +299,35 @@ node localization_engine.js --no-kill
 
 # 卸载汉化，恢复官方原版
 node localization_engine.js --huifu
+```
+
+---
+
+## Antigravity IDE 专用增量汉化（独立词典体系）
+
+Antigravity IDE 基于 VS Code 散装目录结构（`resources/app/`，ESM 主入口 `out/main.js`），在已安装官方 VS Code 简体中文语言包（`ms-ceintl.vscode-language-pack-zh-hans`）的前提下，本项目的 IDE 汉化引擎专注于**精准补齐语言包未覆盖的 Antigravity 专属部分**：
+
+- **完全复用翻译逻辑**：共享同一套 `src/translate_kernel.src.js` 翻译内核与 `src/renderer_engine.src.js` 严格自外向内整树扫描架构；
+- **独立 IDE 词典（`dicts_ide/`）**：不与客户端字典混用，按功能拆分为 `ide_extensions.json`（5 个内置 Antigravity 扩展命令/设置）、`ide_workbench_gap.json`（语言包未覆盖的 Antigravity 专属 NLS 与 Workbench 缺口）、`ide_agent_ui.json`（Agent 面板与 Agent Manager React 界面）与 `ide_common.json`（身份防误译键）；
+- **三层精准覆盖 + 零损坏弹窗**：
+  1. `src/ide_main_core.src.mjs`：通过 `out/main.js` 头部单点 ESM 导入切入（`out/main.js` 不在 `product.json` 的 `checksums` 列表中），同时覆盖 Workbench 主窗口、Agent Manager 窗口以及侧边栏嵌套的 `<iframe id="jetski-frame">` 子帧；
+  2. **VS Code 专属硬熔断禁区**：自动追加 `.monaco-editor`、`.monaco-diff-editor`、`.explorer-folders-view`、`.search-view`、`.terminal-wrapper`、`.xterm`、`.debug-view-content`、`.output-view`、`.monaco-breadcrumbs` 等单层原子熔断选择器，确保代码、文件名、搜索结果与终端零误翻；
+  3. **内置扩展原生本地化**：自动为 `agy`、`antigravity-remote-openssh`、`antigravity-remote-wsl`、`antigravity-dev-containers`、`antigravity-code-executor` 生成原生 `package.nls.json` 与 `package.nls.zh-cn.json`，并完整备份于 `resources/app/.ag-ide-i18n-backup/`。
+
+IDE 命令行用法：
+```bash
+# 默认安装（推荐保持英文品牌名）
+node localization_engine_ide.js
+
+# 指定品牌名模式 (english | hidden | translated)
+node localization_engine_ide.js --brand-title translated
+
+# 手动指定 Antigravity IDE 安装目录
+node localization_engine_ide.js --install-dir "C:\Users\xxx\AppData\Local\Programs\Antigravity IDE"
+
+# 卸载 IDE 汉化，一键无损还原官方原版
+node localization_engine_ide.js --huifu
+
+# 单独运行 IDE 自动化回归测试与字典门禁
+npm run test:ide
 ```

@@ -64,6 +64,14 @@
         '.cursor-edit',
         '[data-testid="browser-subagent-thinking"]',
         '[data-testid="side-question-followup-thinking"]',
+        // 2.36.0 AI 规划正文、进度正文、Feed 动态正文与步骤清单标题
+        '[data-testid="planner-response-text"]',
+        '[data-testid="progress-update-response-text"]',
+        '[data-testid="planner-response-debug-error"]',
+        '[data-testid="feed-card-latest-reply"]',
+        '[data-testid="feed-card-now-doing"]',
+        '[data-testid="feed-details-plan-content"]',
+        '[data-testid="step-plan-item"]',
         '.animate-markdown',
         '.md-divider-spacing',
         '.prose',
@@ -110,12 +118,16 @@
         '[contenteditable="true"]', '[role="textbox"]', '[role="searchbox"]',
         // 公式与官方免翻标记
         '.katex', '.katex-html', '[translate="no"]', '.notranslate',
-        // v44.9.1 / 2.33.0 用户消息气泡、正文、随访提问、批注、LSP 悬停卡、语音转录、分支/仓库/主机/路径及面包屑（外层操作栏放行）
+        // v44.9.1 / 2.33.0 / 2.36.0 用户消息气泡、队友消息、正文、随访提问、多选题、批注、LSP 悬停/引用、语音转录、文档数据与内置浏览器隔离（外层操作栏放行）
         '[data-testid="user-message-bubble"]',
         '[data-testid="user-message-content"]',
+        '[data-testid="teammate-message-bubble"]',
+        '[data-testid="teammate-message-content"]',
         '[data-testid="side-question-followup-user"]',
         '[data-testid="side-question-quote-pill"]',
+        '[data-testid="side-question-tab-header-name"]',
         '[data-testid="user-message-document-chip"]',
+        '[data-testid="chat-mention-chip"]',
         '[data-testid="comment-card-text"]',
         '[data-testid="pill-comment-anchor-text"]',
         '[data-testid="breadcrumb-segment"]',
@@ -124,7 +136,32 @@
         '[data-testid="ssh-host-label"]',
         '[data-testid="project-selector-github-repo-item"]',
         '[data-testid="lsp-symbol-hover-card"]',
+        '[data-testid="lsp-hover-signature"]',
+        '[data-testid="lsp-hover-body"]',
+        '[data-testid="lsp-reference-item"]',
         '[data-testid="transcript-line-text"]',
+        '[data-testid="live-user-turn"]',
+        '[data-testid="live-agent-turn"]',
+        '[data-testid="voice-transcript-summary-lead"]',
+        '[data-testid="voice-transcript-summary-point"]',
+        '[data-testid="voice-picker-name"]',
+        '[data-testid="ask-question-header-text"]',
+        '[data-testid="ask-question-option-text"]',
+        '[data-testid="ask-question-option-hover-card"]',
+        '[data-testid="ask-question-entry-readonly"]',
+        '[data-testid="csv-scroll-viewport"]',
+        '[data-testid="pdf-text-layer"]',
+        '[data-testid="webview-download-filename"]',
+        '[data-testid="webview-prompt-origin"]',
+        '[data-testid="webview-prompt-message"]',
+        '[data-testid="url-security-host"]',
+        '[data-testid="external-link-confirm-uri"]',
+        '[data-testid="browser-cert-error-code"]',
+        '[data-testid="webview-device-chooser-option"]',
+        '[data-testid="browser-autocomplete-option"]',
+        '[data-testid="credential-host-chips"]',
+        '[data-testid="chat-credential-card-hosts"]',
+        '[data-testid="trigger-cel-functions"]',
         '[data-testid="branch-pill-label"]',
         '[data-testid="branch-repo-label"]',
         '[data-testid="jj-previous-worktree-option"]',
@@ -136,6 +173,19 @@
         '[data-testid="artifact-card-header"]',
         '[data-testid="coordinator-card-title"]',
         '[data-testid="coordinator-card-latest-line"]',
+        '[data-testid="coordinator-hover-card-title"]',
+        '[data-testid="coordinator-hover-card-description"]',
+        '[data-testid="sidebar-agent-hover-card-title"]',
+        '[data-testid="sidebar-agent-hover-card-description"]',
+        '[data-testid="subagent-tab-header-title"]',
+        '[data-testid="session-ref-title"]',
+        '[data-testid="session-ref-snippet"]',
+        '[data-testid="session-ref-hover-messages"]',
+        '[data-testid="session-speaker-label"]',
+        '[data-testid="agent-remote-session-search-result"]',
+        '[data-testid="media-modal-title"]',
+        '[data-testid="doc-row-title"]',
+        '[data-testid="running-group-title"]',
         '[data-testid="hover-card-subtitle"]',
         '[data-testid="hover-card-description"]',
         '[data-testid="context-provider-hover-card-title"]',
@@ -147,11 +197,16 @@
         '[data-testid="ssh-config-file-name"][tabindex]'
     ].join(', ');
 
+    // 宿主可选追加单层硬熔断选择器（客户端默认为空数组；IDE 宿主注入 VS Code 代码/文件树/终端/日志专属禁区）
+    const EXTRA_HARD_CUTOFF_SELECTORS = [/* __AG_EXTRA_HARD_CUTOFF__ */];
     // 单层硬熔断总选择器：自外向内扫描走到命中容器时立即整树切割，不再探索任何子元素
-    const HARD_CUTOFF_SELECTOR = FORBIDDEN_SUBTREE_SELECTOR + ', ' + AI_STREAM_PROSE_SELECTOR;
+    const HARD_CUTOFF_SELECTOR = EXTRA_HARD_CUTOFF_SELECTORS.length > 0
+        ? FORBIDDEN_SUBTREE_SELECTOR + ', ' + AI_STREAM_PROSE_SELECTOR + ', ' + EXTRA_HARD_CUTOFF_SELECTORS.join(', ')
+        : FORBIDDEN_SUBTREE_SELECTOR + ', ' + AI_STREAM_PROSE_SELECTOR;
 
     // 复合容器分层下推作用域位掩码：由外层识别复合容器后逐层向下传递，严禁子元素使用 closest() 回溯
     const SCOPE_CONV_ROW = 1;
+    // 含用户命名标题/路径/主机名的复合容器（下推至 [class*="truncate"] 即硬熔断，放行外层与非截断 UI 控件）
     const SCOPE_PROJECT_HEADER = 2;
     const SCOPE_HOVER_CARD = 4;
     const SCOPE_USER_TURN = 8;
@@ -161,10 +216,26 @@
     const SCOPE_SCHEDULE_EDITOR = 128;
 
     const CONV_ROW_ROOT_SELECTOR = '[data-testid^="conversation-row-"], [data-testid="conversation-item"]';
-    const PROJECT_HEADER_ROOT_SELECTOR = '[data-testid="project-header"], [data-testid="project-selector-item"], [data-testid="lifted-context-menu-trigger"], [class*="headerbtn"], [data-testid="branch-option"], [data-testid="ssh-connect-host-option"]';
+    const PROJECT_HEADER_ROOT_SELECTOR = [
+        '[data-testid="project-header"]',
+        '[data-testid="project-selector-item"]',
+        '[data-testid="lifted-context-menu-trigger"]',
+        '[class*="headerbtn"]',
+        '[data-testid="branch-option"]',
+        '[data-testid="ssh-connect-host-option"]',
+        // 2.36.0 新增复合列表/卡片容器：下推隔离截断标题/域名/命令/提问正文，保留状态徽章与操作按钮
+        '[data-testid="feed-card-body"]',
+        '[data-testid="running-row"]',
+        '[data-testid^="terminal-item-"]',
+        '[data-testid="side-question-question"]',
+        '[data-testid="browser-site-data-site"]',
+        '[data-testid^="sidebar-agent-row-"]',
+        '[data-testid^="sidecar-row-"]',
+        '[data-testid="bottom-terminal-panel-active-shell"]'
+    ].join(', ');
     const HOVER_CARD_ROOT_SELECTOR = '[data-hover-card-popup]';
-    const USER_TURN_ROOT_SELECTOR = '[data-message-author="user"], [data-turn-role="user"], [class*="user-input-step"], [data-testid*="user-input-step"]';
-    const TECH_CONTAINER_ROOT_SELECTOR = '[class*="artifact-"], [data-testid*="tool-call-content"], [class*="tool-call-details"], [data-testid*="view-file"], [data-testid*="run-command"], [class*="group/terminal-card"]';
+    const USER_TURN_ROOT_SELECTOR = '[data-message-author="user"], [data-turn-role="user"], [class*="user-input-step"], [data-testid*="user-input-step"], [data-queued-msg-id]';
+    const TECH_CONTAINER_ROOT_SELECTOR = '[class*="artifact-"], [data-testid*="tool-call-content"], [class*="tool-call-details"], [data-testid*="view-file"], [data-testid*="run-command"], [class*="group/terminal-card"], [data-testid="permission-trigger-command"]';
     const ALL_SCOPE_ROOT_SELECTOR = [
         CONV_ROW_ROOT_SELECTOR,
         PROJECT_HEADER_ROOT_SELECTOR,
@@ -197,7 +268,7 @@
             }
             if (hasAttrs && (scope & SCOPE_PROJECT_HEADER) && el.matches('[class*="truncate"]')) return true;
             if (hasAttrs && (scope & SCOPE_HOVER_CARD) && el.matches('[class*="line-clamp-3"], [data-testid="hover-card-title"]')) return true;
-            if ((scope & SCOPE_USER_TURN) && (tag === 'P' || (hasAttrs && el.matches('.whitespace-pre-wrap, [data-quotable="true"]')))) return true;
+            if ((scope & SCOPE_USER_TURN) && (tag === 'P' || (hasAttrs && el.matches('.whitespace-pre-wrap, [data-quotable="true"], .flex-1.line-clamp-2')))) return true;
             if (hasAttrs && (scope & SCOPE_SUGGEST) && el.matches('.monaco-list')) return true;
             if (hasAttrs && (scope & SCOPE_FILE_TREE) && el.matches('[role="tree"]')) return true;
             if (hasAttrs && (scope & SCOPE_TECH) && el.matches('.font-mono')) return true;
@@ -239,7 +310,7 @@
     function recordMissedText(valNorm) {
         if (!valNorm) return;
         if (!/[a-zA-Z]/.test(valNorm)) return;
-        if (/[一-龥]/.test(valNorm)) return;
+        if (/[\u4e00-\u9fa5]/.test(valNorm)) return;
         if (isCodeLikeText(valNorm)) return;
         if (/^#L\d+(-\d+)?$/i.test(valNorm)) return;
         if (missedTexts.size < MISSED_TEXTS_MAX) missedTexts.add(valNorm);
@@ -271,8 +342,16 @@
         return fallback !== null ? fallback : title;
     }
 
+    function shouldSkipElementAttr(node, lowerAttr) {
+        if (lowerAttr !== 'title' || !node || typeof node.getAttribute !== 'function') return false;
+        const tid = node.getAttribute('data-testid');
+        // 权限触发命令行的 title 承载原始命令正文，避免单词命令（如 open/status）被误译
+        return tid === 'permission-trigger-command';
+    }
+
     function translateOneAttr(node, attr, scope) {
         if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
+        if (shouldSkipElementAttr(node, String(attr || '').toLowerCase())) return;
         const v = node.getAttribute(attr);
         if (!v) return;
         const nodeCache = translatedAttrs.get(node);
@@ -345,7 +424,7 @@
         if (typeof Element !== 'undefined' && Element.prototype && origSetAttr) {
             Element.prototype.setAttribute = function(name, value) {
                 const lowerName = typeof name === 'string' ? name.toLowerCase() : '';
-                if (!isMutating && typeof value === 'string' && TRANSLATABLE_ATTRS_SET.has(lowerName)) {
+                if (!isMutating && typeof value === 'string' && TRANSLATABLE_ATTRS_SET.has(lowerName) && !shouldSkipElementAttr(this, lowerName)) {
                     if (!/[\u4e00-\u9fa5]/.test(value)) {
                         const scope = resolveTopDownScope(this);
                         if (scope >= 0) {
@@ -368,7 +447,7 @@
             if (origTitleDesc && origTitleDesc.set) {
                 Object.defineProperty(HTMLElement.prototype, 'title', {
                     set: function(val) {
-                        if (!isMutating && typeof val === 'string' && !/[\u4e00-\u9fa5]/.test(val)) {
+                        if (!isMutating && typeof val === 'string' && !/[\u4e00-\u9fa5]/.test(val) && !shouldSkipElementAttr(this, 'title')) {
                             const scope = resolveTopDownScope(this);
                             if (scope >= 0) {
                                 const trans = translateAttrValue(val, this, scope);
@@ -633,19 +712,19 @@
                 return;
             }
 
+            if (targetsSet.has(el)) {
+                targetsSet.delete(el);
+                pruneSubtreeTargets(el);
+                walkTopDown(el, scope, activeControl);
+                return;
+            }
+
             if (attrMap.has(el)) {
                 const attrs = attrMap.get(el);
                 attrMap.delete(el);
                 if (attrs) {
                     for (const attrName of attrs) translateOneAttr(el, attrName, scope);
                 }
-            }
-
-            if (targetsSet.has(el)) {
-                targetsSet.delete(el);
-                pruneSubtreeTargets(el);
-                walkTopDown(el, scope, activeControl);
-                return;
             }
 
             const tag = el.tagName ? String(el.tagName).toUpperCase() : '';
@@ -683,7 +762,7 @@
                     }
                 } else if (child.nodeType === Node.ELEMENT_NODE) {
                     let needDescend = targetsSet.has(child) || attrMap.has(child);
-                    if (!needDescend && typeof child.contains === 'function') {
+                    if (!needDescend && child.firstChild && typeof child.contains === 'function') {
                         for (const t of targetsSet) {
                             if (child.contains(t)) {
                                 needDescend = true;
@@ -765,6 +844,7 @@
                 scanTargetsFromRoot(batchNodes, batchAttrs);
             } catch (e) {}
             if (pendingNodeTargets.size > 0 || pendingAttrTargets.size > 0) {
+                isFlushScheduled = true;
                 if (typeof requestIdleCallback === 'function') requestIdleCallback(runFlush);
                 else setTimeout(runFlush, 16);
             }
