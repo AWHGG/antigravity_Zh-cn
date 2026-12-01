@@ -4,9 +4,12 @@
   "description": "",
   "main": "localization_engine.js",
   "scripts": {
-    "test": "node scratch/engine_fix_test.js && node scratch/dict_check.js && node scratch/dict_quality_check.js && node scratch/mainproc_keys_check.js && node scratch/enum_group_check.js && node scratch/ide_engine_test.js",
+    "gui": "node gui_server.js",
+    "build:exe": "node build_exe.js",
+    "test": "node scratch/engine_fix_test.js && node scratch/dict_check.js && node scratch/dict_quality_check.js && node scratch/mainproc_keys_check.js && node scratch/enum_group_check.js && node scratch/ide_engine_test.js && node scratch/gui_server_test.js",
     "test:ide": "node scratch/ide_engine_test.js",
-    "lint": "eslint src localization_engine.js localization_engine_ide.js"
+    "test:gui": "node scratch/gui_server_test.js",
+    "lint": "eslint src localization_engine.js localization_engine_ide.js gui_server.js build_exe.js"
   },
   "keywords": [],
   "author": "",
