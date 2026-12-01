@@ -11,7 +11,7 @@
 
 | 平台 / 环境 | 支持状态 | 说明 |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (x64 / ARM64)** |  **支持** | 提供一键 `.bat` 交互脚本，自动探测注册表、默认目录及后台进程 |
+| **Windows 10 / 11 (x64 / ARM64)** |  **支持** | 提供纯原生 WPF 桌面管理工具，自动探测注册表、默认目录及后台进程 |
 | **macOS (Apple Silicon / Intel)** | ❌ **不支持** | 暂未适配 macOS 应用打包架构与系统路径，请勿在 macOS 上运行 |
 | **Linux (deb / rpm / AppImage)** | ❌ **不支持** | 暂未适配 Linux 客户端结构 |
 | **Node.js** | >= 18.0.0 | 运行自动化测试门禁或使用命令行高级用法时需要 |
@@ -20,13 +20,9 @@
 
 ## 快速使用
 
-| 脚本 | 作用说明 |
+| 入口 | 作用说明 |
 | --- | --- |
-| **`Antigravity汉化控制面板.exe`** | **推荐入口（原生 Windows GUI 可执行程序，零黑框）**：双击直接打开无地址栏独立桌面窗口，统一管理 **Antigravity 客户端**与 **Antigravity IDE** 的实时状态探测、自定义目录浏览、品牌名配置、一键安装/更新/卸载还原与实时彩色日志查看（关闭窗口自动退出后台服务，可通过 `npm run build:exe` 重新编译）。 |
-| **`双击安装中文汉化.bat`** | 命令行快捷安装/更新 **Antigravity 客户端**汉化。 |
-| **`双击卸载还原官方英文.bat`** | 一键恢复 **Antigravity 客户端**官方原版。使用官方备份包 `app.asar.bak` 覆盖恢复，彻底清除汉化代码并清理备份文件。 |
-| **`双击安装IDE中文汉化.bat`** | 安装或更新 **Antigravity IDE** 增量补齐汉化（配合官方 VS Code 简体中文语言包使用）。使用独立 IDE 词典 `dicts_ide/`，通过 ESM 单点主进程拦截 + 内置扩展原生 `package.nls.zh-cn.json` 本地化，精准汉化语言包未覆盖的 Antigravity 专属界面与 Agent 面板，且不改动 `product.json` 校验文件（无“安装已损坏”提示）。 |
-| **`双击卸载还原IDE官方英文.bat`** | 一键无损恢复 **Antigravity IDE** 官方原版，自动还原 `out/main.js` 与内置扩展 `package.json` 并清理所有新增文件与备份目录。 |
+| **`Antigravity汉化工具.exe`** | **纯原生 Windows WPF 桌面程序（零浏览器套壳、零黑框）**：自动跟随 Windows 深/浅色主题与高分屏 DPI 缩放，统一管理 **Antigravity 客户端**（`app.asar` 单点注入与 `app.asar.bak` 无损还原）与 **Antigravity IDE**（ESM 单点主进程拦截 + 内置扩展原生 `package.nls.zh-cn.json` 本地化，不改动 `product.json` 校验文件）的实时探测、目录选择、品牌名设置、自动重启开关、一键汉化/更新/还原及可折叠实时日志（可通过 `npm run build:exe` 一键重编）。 |
 
 安装与还原的全程日志会自动记录在 `_install_log.txt`（客户端）与 `_install_ide_log.txt`（IDE）中，方便排查安装问题。
 

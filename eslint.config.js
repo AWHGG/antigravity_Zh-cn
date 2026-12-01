@@ -66,7 +66,7 @@ module.exports = [
     },
     {
         // 宿主与维护脚本：Node.js 环境
-        files: ['localization_engine.js', 'localization_engine_ide.js', 'gui_server.js', 'build_exe.js', 'scratch/**/*.js'],
+        files: ['localization_engine.js', 'localization_engine_ide.js', 'build_exe.js', 'scratch/**/*.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'commonjs',
