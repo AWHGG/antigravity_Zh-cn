@@ -2742,6 +2742,129 @@ const AG_I18N_VERSION = '__AG_I18N_VERSION__';
                 if (mColPick) return `${lookup(mColPick[1]) || mColPick[1]} 颜色选择器`;
                 return null;
             }
+        },
+        // 2.37.0 Canvas、导航、语音转写、自动化、插件包与新增 UI 动态规则（严禁与既有规则重复）
+        {
+            words: ['downloads', 'show', 'move', 'remove', 'relaunch', 'retrying', 'connect', 'no', 'on', 'this', 'these', 'you', 'agent', 'skip', 'cancel', 'choose', 'sign', 'opens', 'any', 'thread', 'edit', 'environment', 'retry', 'github', 'open', 'line'],
+            run(v) {
+                const mDlPct = v.match(/^Downloads,\s*(\d+)% complete$/i);
+                if (mDlPct) return `下载进度，已完成 ${mDlPct[1]}%`;
+                const mShowSide = v.match(/^Show in Sidebar \((\d+)\/(\d+)\)$/i);
+                if (mShowSide) return `在侧边栏中显示 (${mShowSide[1]}/${mShowSide[2]})`;
+                const mMoveConv = v.match(/^Move this conversation to "(.+)"\?$/i);
+                if (mMoveConv) return `要将此会话移动到“${mMoveConv[1]}”吗？`;
+                const mRmConv = v.match(/^Remove this conversation from its (project|workspace|group)\?$/i);
+                if (mRmConv) {
+                    const kindMap = { project: '项目', workspace: '工作区', group: '分组' };
+                    return `要将此会话从其${kindMap[mRmConv[1].toLowerCase()] || mRmConv[1]}中移除吗？`;
+                }
+                const mRelaunch = v.match(/^Relaunch (.+?) to finish Screen Recording\.?$/i);
+                if (mRelaunch) return `重新启动 ${mRelaunch[1]} 以完成屏幕录制权限配置。`;
+                const mRetryTr = v.match(/^Retrying transcription \(attempt (\d+)\)(?:\.{3}|…)?$/i);
+                if (mRetryTr) return `正在重试转录（第 ${mRetryTr[1]} 次尝试）…`;
+                const mConnAuto = v.match(/^Connect an account for (.+?) so the agent can run automations\.?$/i);
+                if (mConnAuto) return `为 ${mConnAuto[1]} 连接账号，以便智能体运行自动化任务。`;
+                const mConnGh = v.match(/^Connect GitHub:\s*(.+)$/i);
+                if (mConnGh) return `连接 GitHub：${lookup(mConnGh[1]) || mConnGh[1]}`;
+                const mNoConn = v.match(/^No connectors match "(.+)"$/i);
+                if (mNoConn) return `没有匹配“${mNoConn[1]}”的连接器`;
+                const mOnTop = v.match(/^On top of those defaults,\s*(.+?) requests the access below\.?$/i);
+                if (mOnTop) return `在默认权限之外，${mOnTop[1]} 还请求以下访问权限。`;
+                const mLooser = v.match(/^(This plugin|These plugins) in (.+?) may have looser code review\. Review their contents before adding the bundle\.?$/i);
+                if (mLooser) return `${mLooser[2]} 中的${mLooser[1].toLowerCase() === 'this plugin' ? '此插件' : '这些插件'}代码审查可能较宽松。添加插件包前请先检查其内容。`;
+                const mDelMach = v.match(/^This deletes (.+?) \((.+?)\) from your machine\. You can't undo this\.?$/i);
+                if (mDelMach) return `这将从您的计算机中删除 ${mDelMach[1]}（${mDelMach[2]}）。此操作无法撤销。`;
+                const mUpdCancel = v.match(/^You have (\d+) conversations? in progress\. Updating will cancel them and you'll need to manually restart them\.?$/i);
+                if (mUpdCancel) return `您有 ${mUpdCancel[1]} 个进行中的会话。更新将取消这些会话，您需要手动重新启动它们。`;
+                const mUpdInter = v.match(/^You have (\d+) conversations? in progress\. Updating will interrupt them, and they will automatically resume once the update completes\.?$/i);
+                if (mUpdInter) return `您有 ${mUpdInter[1]} 个进行中的会话。更新将中断这些会话，更新完成后将自动恢复。`;
+                const mPermPre = v.match(/^Agent permissions preset:\s*(.+?),\s*(.+)$/i);
+                if (mPermPre) return `智能体权限预设：${lookup(mPermPre[1]) || mPermPre[1]}，${lookup(mPermPre[2]) || mPermPre[2]}`;
+                const mAgMenu = v.match(/^Agent:\s*(.+?)\.\s*Change it in the model menu\.?$/i);
+                if (mAgMenu) return `智能体：${mAgMenu[1]}。可在模型菜单中更改。`;
+                const mSkipAll = v.match(/^Skip \((.+?)\),\s*Skip All \((.+?)\)$/i);
+                if (mSkipAll) return `跳过 (${mSkipAll[1]})，全部跳过 (${mSkipAll[2]})`;
+                const mCancelQ = v.match(/^Cancel Questionnaire and Stop the Agent \((.+?)\)$/i);
+                if (mCancelQ) return `取消问卷并停止智能体 (${mCancelQ[1]})`;
+                const mChooseV = v.match(/^Choose (.+?)'s Voice$/i);
+                if (mChooseV) return `选择 ${mChooseV[1]} 的语音`;
+                const mSignPanel = v.match(/^Sign in from the (.+?) panel\.?$/i);
+                if (mSignPanel) return `从 ${lookup(mSignPanel[1]) || mSignPanel[1]} 面板登录。`;
+                const mOpenNew = v.match(/^Opens the New Conversation screen for this (project|workspace|agent|coordinator|group)$/i);
+                if (mOpenNew) {
+                    const kindMap = { project: '项目', workspace: '工作区', agent: '智能体', coordinator: '协调器', group: '分组' };
+                    return `为此${kindMap[mOpenNew[1].toLowerCase()] || mOpenNew[1]}打开新建会话页面`;
+                }
+                const mAnyStop = v.match(/^Any (.+?) still running on it stops\. The server starts again with this app's version\.?$/i);
+                if (mAnyStop) return `其上仍在运行的任何${lookup(mAnyStop[1]) || mAnyStop[1]}都将停止。服务端将使用当前应用版本重新启动。`;
+                const mThread = v.match(/^Thread:\s*(.+)$/i);
+                if (mThread && !isLongProse(v)) return `话题：${mThread[1]}`;
+                const mEditChat = v.match(/^Edit (.+?) in chat$/i);
+                if (mEditChat && !isLongProse(v)) return `在聊天中编辑 ${mEditChat[1]}`;
+                const mEditCmt = v.match(/^Edit comment:\s*(.+)$/i);
+                if (mEditCmt && !isLongProse(v)) return `编辑批注：${mEditCmt[1]}`;
+                const mEnvCol = v.match(/^Environment:\s*(.+)$/i);
+                if (mEnvCol && !isLongProse(v)) return `环境：${lookup(mEnvCol[1]) || mEnvCol[1]}`;
+                const mRetryCfg = v.match(/^Retry loading (.+?) configuration$/i);
+                if (mRetryCfg) return `重试加载 ${mRetryCfg[1]} 配置`;
+                const mRetrySign = v.match(/^Retry loading sign-in for (.+)$/i);
+                if (mRetrySign) return `重试加载 ${mRetrySign[1]} 的登录信息`;
+                const mGhCol = v.match(/^GitHub:\s*(.+)$/i);
+                if (mGhCol && !isLongProse(v)) return `GitHub：${lookup(mGhCol[1]) || mGhCol[1]}`;
+                const mOpenSum = v.match(/^Open (.+?),\s*(.+?)\.\s*Summarizing call$/i);
+                if (mOpenSum) return `打开 ${mOpenSum[1]}，${lookup(mOpenSum[2]) || mOpenSum[2]}。正在总结通话`;
+                const mLineTo = v.match(/^Line (\d+)\s*→\s*(\d+)$/i);
+                if (mLineTo) return `第 ${mLineTo[1]} 行 → 第 ${mLineTo[2]} 行`;
+                return null;
+            }
+        },
+        // 2.37.0 数字/符号/变量前缀通用动态规则
+        {
+            words: null,
+            generic: true,
+            run(v) {
+                const mAgQuiet = v.match(/^(\d+) agents? working quietly in the background\. Anything that needs your input will show up here\.?$/i);
+                if (mAgQuiet) return `${mAgQuiet[1]} 个智能体正在后台静默运行。任何需要您输入的事项都会显示在这里。`;
+                const mInvFold = v.match(/^(\d+) folders? in this project could not be loaded because their locations are invalid\.?$/i);
+                if (mInvFold) return `此项目中有 ${mInvFold[1]} 个文件夹因位置无效而无法加载。`;
+                const mReplies = v.match(/^(\d+) repl(?:y|ies)$/i);
+                if (mReplies) return `${mReplies[1]} 条回复`;
+                const mAccts = v.match(/^(\d+) accounts?$/i);
+                if (mAccts) return `${mAccts[1]} 个账号`;
+                const mRowsOnly = v.match(/^(\d+) rows?$/i);
+                if (mRowsOnly) return `${mRowsOnly[1]} 行`;
+                const mFoldBadge = v.match(/^\.\.\.\s*(\d+)\s+lines?$/i);
+                if (mFoldBadge) return `... ${mFoldBadge[1]} 行`;
+                const mPlusAll = v.match(/^\+(\d+) more \(Show all\)$/i);
+                if (mPlusAll) return `还有 +${mPlusAll[1]} 项（显示全部）`;
+                const mDotPlus = v.match(/^·\s*\+(\d+) more$/i);
+                if (mDotPlus) return `· 还有 +${mDotPlus[1]} 项`;
+                const mOrgDis = v.match(/^(.+?)\.\s*Managed by your organization\. Disabling the bundle turns off its plugins\.?$/i);
+                if (mOrgDis) return `${lookup(mOrgDis[1]) || mOrgDis[1]}。由您的组织管理。禁用该插件包将关闭其包含的所有插件。`;
+                const mOrgMan = v.match(/^(.+?)\.\s*Managed by your organization\.?$/i);
+                if (mOrgMan) return `${lookup(mOrgMan[1]) || mOrgMan[1]}。由您的组织管理。`;
+                const mBundApp = v.match(/^(.+?)\.\s*Disabling or removing the bundle applies only to the ones it installed\.?$/i);
+                if (mBundApp) return `${lookup(mBundApp[1]) || mBundApp[1]}。禁用或移除该插件包仅作用于由其安装的插件。`;
+                const mSwMicFull = v.match(/^(.+?)\.\s*Switch microphone\.?$/i);
+                if (mSwMicFull) return `${mSwMicFull[1]}。切换麦克风。`;
+                const mNotFind = v.match(/^(.+?) could not find the requested page\.?$/i);
+                if (mNotFind) return `${mNotFind[1]} 未找到请求的页面。`;
+                const mUnableReq = v.match(/^(.+?) is currently unable to handle this request\.?$/i);
+                if (mUnableReq) return `${mUnableReq[1]} 当前无法处理此请求。`;
+                const mDisTag = v.match(/^(.+?)\s*\(Disabled\)$/);
+                if (mDisTag && !isLongProse(v)) return `${lookup(mDisTag[1]) || mDisTag[1]}（已禁用）`;
+                const mExclFilt = v.match(/^(.+?)\s*\(excluded by current filter\)$/i);
+                if (mExclFilt) return `${lookup(mExclFilt[1]) || mExclFilt[1]}（已被当前筛选条件排除）`;
+                const mIncompFilt = v.match(/^(.+?)\s*\(incompatible with current filter\)$/i);
+                if (mIncompFilt) return `${lookup(mIncompFilt[1]) || mIncompFilt[1]}（与当前筛选条件不兼容）`;
+                const mLatestTag = v.match(/^(.+?)\s*\(latest\)$/i);
+                if (mLatestTag && !isLongProse(v)) return `${mLatestTag[1]}（最新）`;
+                const mTokCol = v.match(/^(.+?):\s*([\d,]+)\s+tokens$/i);
+                if (mTokCol && !isLongProse(v)) return `${lookup(mTokCol[1]) || mTokCol[1]}：${mTokCol[2]} tokens`;
+                const mConnGhSuf = v.match(/^(.+?):\s*Connect GitHub$/i);
+                if (mConnGhSuf && !isLongProse(v)) return `${mConnGhSuf[1]}：连接 GitHub`;
+                return null;
+            }
         }
     ];
 

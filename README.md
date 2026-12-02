@@ -190,7 +190,7 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 
 | 组成部分 | 典型内存占用 | 占用原因与生命周期 | 优化与控制机制 |
 | :--- | :--- | :--- | :--- |
-| **字典查找表 (`map` + `lowerMap`)** | **~ 1 MB** | 预编译 5,914 个中英文映射项（字典 JSON 约 340.8 KB），常驻内存供 O(1) 查询 | 在注入代码中直接以 JSON 字符串嵌入，启动时单次解析为两个原生 `Map`，不产生重复对象分配。 |
+| **字典查找表 (`map` + `lowerMap`)** | **~ 1 MB** | 预编译 6,183 个中英文映射项（字典 JSON 约 354.0 KB），常驻内存供 O(1) 查询 | 在注入代码中直接以 JSON 字符串嵌入，启动时单次解析为两个原生 `Map`，不产生重复对象分配。 |
 | **已翻译节点缓存 (`translatedValues`)** | **~ 50 KB - 300 KB** | 记录活跃 DOM 文本节点与其已翻译文本，防止重复处理 | 采用 **`WeakMap` 弱引用机制**，键为 DOM Node。当页面元素随路由或组件销毁时，映射关系由 V8 垃圾回收器（GC）自动释放，完全杜绝内存泄漏。 |
 | **变动待处理队列 (`pendingNodeTargets` + `pendingAttrTargets`)** | **< 10 KB** | 缓冲大批量 DOM 突发变动时的待校验节点与属性集合 | 设置 **200 个节点硬上限**，超出部分触发 `scheduleOverflowRescan` 从根节点自外向内重扫兜底，防止队列膨胀与漏译。 |
 | **漏译采集池 (`missedTexts`)** | **< 200 KB** | 记录当前会话遇到的未翻译英文文本供 CDP 导出 | 设置 `MISSED_TEXTS_MAX = 5000` 容量上限，仅在非禁区且包含英文字母时记录。 |
@@ -266,7 +266,7 @@ Node.js 主进程中运行的原生界面与桌面集成由 `antigravity_i18n_co
 | `tests/enum_group_check.js` | 内置 38 组系统枚举词（程度/频率/方向/状态等），检查是否存在“部分翻译、部分遗留英文”的半翻译现象。 |
 | `tests/ide_engine_test.js` | IDE 汉化引擎与词典、扩展本地化自动化测试。 |
 | `tests/gui_exe_test.js` | 原生 WPF 桌面程序 `Antigravity汉化工具.exe` 构建产物与静态门禁校验。 |
-| `tests/engine_fix_test.js` | 运行 655 项自动化回归测试，涵盖源文件结构完整性、严格自外向内（零 `.closest(`、零 `.parentElement`/`.parentNode`）铁律校验、JS 语法、jsdom 真实 DOM 行为（含 Antigravity 2.36.0 / Electron 44.9.1 DOM 层次熔断与 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（游离态不抢跑+禁区内全路径不翻译）、字典精确命中前置（代码样词条激活与大小写守卫）、observer 属性精准翻译、品牌模式运行期全链路、asar 头解析与状态机判定。 |
+| `tests/engine_fix_test.js` | 运行 663 项自动化回归测试，涵盖源文件结构完整性、严格自外向内（零 `.closest(`、零 `.parentElement`/`.parentNode`）铁律校验、JS 语法、jsdom 真实 DOM 行为（含 Antigravity 2.37.0 / Electron 44.9.1 DOM 层次熔断与 Shadow DOM 一律不翻译）、主进程桩行为、动态句式全量规则、属性漏译采集、禁区零开口（游离态不抢跑+禁区内全路径不翻译）、字典精确命中前置（代码样词条激活与大小写守卫）、observer 属性精准翻译、品牌模式运行期全链路、asar 头解析与状态机判定。 |
 
 运行自动化测试（引擎回归 + 字典结构/质量/主进程覆盖/枚举组四道质量门禁，任一失败即退出非零）：
 ```bash

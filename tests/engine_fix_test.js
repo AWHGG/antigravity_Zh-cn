@@ -1884,6 +1884,281 @@ console.log('\n[9] Antigravity 2.33.0 DOM 边界、分片回滚、Session 隔离
       d2.getElementById('s-nsec').textContent === '网络密钥' &&
       d2.getElementById('s-pperm').textContent === '插件权限');
     dom236.window.close();
+
+    // 2.37.0 新增 DOM 隔离边界、分层下推与动态句式全量回归
+    const html237 = `
+      <div id="ag237">
+        <!-- 1. 实时会话思维链：外层折叠按钮放行，内层正文硬熔断 -->
+        <div data-testid="session-live-thinking">
+          <button id="slt-btn">Thinking...</button>
+          <div id="slt-body" data-testid="session-live-thinking-body">Open Settings and Cancel</div>
+        </div>
+        <!-- 2. 引用消息、回应者、插件作者/标题、Sidecar 项目链接、GitHub 深链、实体芯片、密钥标签、语音气泡、导航分组标题 -->
+        <button id="smq" data-testid="session-message-quote-block"><span>Open</span><span>Cancel</span></button>
+        <div id="srr" data-testid="session-reaction-reactor-row"><span>Open</span></div>
+        <dl><dt id="pfa-dt">Developer</dt><dd id="pfa-dd" data-testid="plugin-detail-footer-author">Open</dd></dl>
+        <span id="pvt" data-testid="plugin-view-title-bar-title">Settings</span>
+        <span id="mpvt" data-testid="mobile-plugin-view-title">Open</span>
+        <span id="cvpt" data-testid="custom-view-pane-title">Cancel</span>
+        <span id="spl" data-testid="sidecar-project-link">Open</span>
+        <div id="ghdl" data-testid="github-hover-deep-link-target">Delete</div>
+        <a id="epill" data-testid="entity-pill">Settings</a>
+        <span id="capill" data-testid="credential-auth-pill">Open</span>
+        <span id="cppill" data-testid="credential-plugin-pill">Plugin: Cancel</span>
+        <div id="vum" data-testid="voice-user-message">Open</div>
+        <div id="vam" data-testid="voice-agent-message">Continue</div>
+        <button data-testid="conversation-navigator-group-card-header">
+          <span id="nav-titled" data-titled="true">Open</span>
+          <span id="nav-meta">3 replies</span>
+        </button>
+        <!-- 3. 2.37.0 分层下推容器：截断内容硬熔断，外层 UI 放行 -->
+        <div data-testid="feed-card-gdoc">
+          <div id="gdoc-title" class="truncate">Open</div>
+          <button id="gdoc-open">Open doc</button>
+        </div>
+        <div data-testid="cloud-trigger-row">
+          <span id="ctr-name" class="text-foreground truncate">Open</span>
+          <span id="ctr-status">Triggered</span>
+        </div>
+        <div data-testid="bottom-terminal-panel-row-t1">
+          <button id="btpr-name" class="truncate">Open</button>
+          <button id="btpr-del" aria-label="Delete">Delete</button>
+        </div>
+        <div data-testid="overview-terminal-t1">
+          <span id="ot-title" class="truncate">Settings</span>
+          <span id="ot-st">Running</span>
+        </div>
+        <!-- 3.5 精细化硬熔断验证：文件预览器自动换行/非换行/RTL、Diff 裸行与 searchbox/textbox 区分 -->
+        <div class="file-viewer-root">
+          <!-- 自动换行态：+ 在 .line-content 内，折叠按钮在 code-gutter 内 -->
+          <div class="code-line">
+            <div data-testid="code-gutter" class="line-number font-mono">
+              <button id="fv-fold" data-testid="fold-toggle-18" aria-label="Fold code block" title="Fold lines 19-29">v</button>
+              19
+            </div>
+            <div class="line-content relative flex-grow flex items-center whitespace-pre-wrap">
+              <button id="fv-wrap-plus" data-testid="gutter-comment-button" title="Add inline comment">+</button>
+              <div data-line-tokens=""><span id="fv-code-1">Open</span><span id="fv-code-2">Cancel</span></div>
+              <button id="fv-folded-badge" data-testid="folded-badge-18" title="Unfold lines 19-29">... 10 lines</button>
+            </div>
+          </div>
+          <!-- 非换行 + RTL 态：+ 在 code-gutter 内，[data-line-tokens] 在 div[dir="rtl"] 下 -->
+          <div class="code-line">
+            <div data-testid="code-gutter" class="line-number font-mono">
+              20
+              <button id="fv-nowrap-plus" data-testid="gutter-comment-button" title="Add inline comment">+</button>
+            </div>
+            <div class="line-content relative flex-grow flex items-center whitespace-pre">
+              <div dir="rtl">
+                <span data-line-tokens="" dir="rtl"><span id="fv-rtl-code">Settings</span></span>
+                <button id="fv-rtl-badge" data-testid="folded-badge-20" title="Unfold lines 21-25">... 4 lines</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- 非文件预览器的裸 .line-content 与 .line-number 依然 100% 硬熔断 -->
+        <div class="code-line">
+          <div id="raw-lnum" class="line-number">Open</div>
+          <div id="diff-lcnt" class="line-content group/line overflow-y-clip">Cancel</div>
+          <div id="raw-lcnt" class="line-content whitespace-pre-wrap"><span>Delete</span></div>
+        </div>
+        <!-- role="searchbox"/"textbox" 精细区分：原生 input 仅翻属性，富文本 div 全切 -->
+        <input id="chat-search" type="text" role="searchbox" data-testid="agent-remote-session-search-input" aria-label="Search messages in this chat" placeholder="Search messages…" value="Open" />
+        <div id="rich-tb" role="textbox" aria-label="Open">Cancel</div>
+        <div id="rich-ce" contenteditable="true" aria-label="Settings">Delete</div>
+        <!-- 4. 2.37.0 新增动态句式与静态词条 -->
+        <div id="dyn237">
+          <button id="d237-goturn" aria-label="Go to turn 2 of 5">Go to turn 2 of 5</button>
+          <span id="d237-dl">Downloads, 42% complete</span>
+          <span id="d237-sub">Show 3 more subagents</span>
+          <span id="d237-side">Show in Sidebar (2/5)</span>
+          <span id="d237-move">Move this conversation to "Demo"?</span>
+          <span id="d237-rm">Remove this conversation from its workspace?</span>
+          <span id="d237-relaunch">Relaunch Antigravity to finish Screen Recording.</span>
+          <span id="d237-trans">Retrying transcription (attempt 2)…</span>
+          <span id="d237-reset">Reset 4 overrides</span>
+          <span id="d237-push">Push 2 commits to main</span>
+          <span id="d237-conn">Connect an account for Gmail so the agent can run automations.</span>
+          <span id="d237-noconn">No connectors match “foo”</span>
+          <span id="d237-ontop">On top of those defaults, Figma requests the access below.</span>
+          <span id="d237-looser">These plugins in DemoPack may have looser code review. Review their contents before adding the bundle.</span>
+          <span id="d237-delm">This deletes MyApp (12 MB) from your machine. You can't undo this.</span>
+          <span id="d237-updc">You have 2 conversations in progress. Updating will cancel them and you'll need to manually restart them.</span>
+          <span id="d237-updi">You have 1 conversation in progress. Updating will interrupt them, and they will automatically resume once the update completes.</span>
+          <span id="d237-skip">Skip (S), Skip All (A)</span>
+          <span id="d237-cancelq">Cancel Questionnaire and Stop the Agent (Esc)</span>
+          <span id="d237-vsp">Voice speed, 1.5x</span>
+          <span id="d237-stopsrv">Stop the Antigravity server on devbox?</span>
+          <span id="d237-notconn">Not connected to devbox</span>
+          <span id="d237-mic">Allow devbox to use your microphone?</span>
+          <span id="d237-orgsign">Sign in to your organization for devbox?</span>
+          <span id="d237-finsign">Finish this sign-in on devbox?</span>
+          <span id="d237-wslgone">The WSL distro "Ubuntu" is no longer installed.</span>
+          <span id="d237-quiet">3 agents working quietly in the background. Anything that needs your input will show up here.</span>
+          <span id="d237-invf">2 folders in this project could not be loaded because their locations are invalid.</span>
+          <span id="d237-rep">4 replies</span>
+          <span id="d237-acc">2 accounts</span>
+          <span id="d237-rows">10 rows</span>
+          <span id="d237-tasks">2 tasks running</span>
+          <span id="d237-tools">5 tools enabled</span>
+          <span id="d237-psteps">(3 steps)</span>
+          <span id="d237-plusall">+2 more (Show all)</span>
+          <span id="d237-orgman">DemoBundle. Managed by your organization. Disabling the bundle turns off its plugins.</span>
+          <span id="d237-notfind">example.com could not find the requested page.</span>
+          <span id="d237-tok">Input: 1,200 tokens</span>
+          <span id="d237-line">Line 10 → 25</span>
+          <span id="s237-effort">Thinking effort</span>
+          <span id="s237-canvas">Canvas · written by your Chief of Staff · display only</span>
+          <span id="s237-mark">Mark done</span>
+          <span id="s237-aprun">Approve & run</span>
+          <span id="s237-dict">Dictation languages</span>
+          <span id="s237-nsecs">Network secrets</span>
+        </div>
+      </div>
+    `;
+    const dom237 = await runEngine(html237);
+    const d3 = dom237.window.document;
+    check('2.37.0 实时会话思维链：外层折叠按钮翻译，session-live-thinking-body 正文硬熔断',
+      d3.getElementById('slt-btn').textContent === '正在深入思考...' &&
+      d3.getElementById('slt-body').textContent === 'Open Settings and Cancel',
+      JSON.stringify([d3.getElementById('slt-btn').textContent, d3.getElementById('slt-body').textContent]));
+    check('2.37.0 新增单层原子硬熔断容器零泄漏且外层/同级 UI 正常翻译',
+      d3.getElementById('smq').textContent === 'OpenCancel' &&
+      d3.getElementById('srr').textContent === 'Open' &&
+      d3.getElementById('pfa-dt').textContent === '开发者' &&
+      d3.getElementById('pfa-dd').textContent === 'Open' &&
+      d3.getElementById('pvt').textContent === 'Settings' &&
+      d3.getElementById('mpvt').textContent === 'Open' &&
+      d3.getElementById('cvpt').textContent === 'Cancel' &&
+      d3.getElementById('spl').textContent === 'Open' &&
+      d3.getElementById('ghdl').textContent === 'Delete' &&
+      d3.getElementById('epill').textContent === 'Settings' &&
+      d3.getElementById('capill').textContent === 'Open' &&
+      d3.getElementById('cppill').textContent === '插件：Cancel' &&
+      d3.getElementById('vum').textContent === 'Open' &&
+      d3.getElementById('vam').textContent === 'Continue' &&
+      d3.getElementById('nav-titled').textContent === 'Open' &&
+      d3.getElementById('nav-meta').textContent === '3 条回复',
+      JSON.stringify([d3.getElementById('pfa-dt').textContent, d3.getElementById('nav-titled').textContent, d3.getElementById('nav-meta').textContent]));
+    check('2.37.0 新增分层下推容器：隔离截断名称，放行外层按钮与状态',
+      d3.getElementById('gdoc-title').textContent === 'Open' &&
+      d3.getElementById('gdoc-open').textContent === '打开文档' &&
+      d3.getElementById('ctr-name').textContent === 'Open' &&
+      d3.getElementById('ctr-status').textContent === '已触发' &&
+      d3.getElementById('btpr-name').textContent === 'Open' &&
+      d3.getElementById('btpr-del').textContent === '删除' &&
+      d3.getElementById('btpr-del').getAttribute('aria-label') === '删除' &&
+      d3.getElementById('ot-title').textContent === 'Settings' &&
+      d3.getElementById('ot-st').textContent === '正在运行',
+      JSON.stringify([d3.getElementById('gdoc-open').textContent, d3.getElementById('ctr-status').textContent, d3.getElementById('ot-st').textContent]));
+    check('2.37.0 精细化硬熔断：文件预览器蓝色 + 评论按钮/折叠箭头/折叠徽章正常翻译且代码正文零泄漏',
+      d3.getElementById('fv-fold').getAttribute('aria-label') === '折叠代码块' &&
+      d3.getElementById('fv-fold').getAttribute('title') === '折叠第 19-29 行' &&
+      d3.getElementById('fv-wrap-plus').getAttribute('title') === '添加行内评论' &&
+      d3.getElementById('fv-nowrap-plus').getAttribute('title') === '添加行内评论' &&
+      d3.getElementById('fv-code-1').textContent === 'Open' &&
+      d3.getElementById('fv-code-2').textContent === 'Cancel' &&
+      d3.getElementById('fv-folded-badge').textContent === '... 10 行' &&
+      d3.getElementById('fv-folded-badge').getAttribute('title') === '展开第 19-29 行' &&
+      d3.getElementById('fv-rtl-code').textContent === 'Settings' &&
+      d3.getElementById('fv-rtl-badge').textContent === '... 4 行' &&
+      d3.getElementById('raw-lnum').textContent === 'Open' &&
+      d3.getElementById('diff-lcnt').textContent === 'Cancel' &&
+      d3.getElementById('raw-lcnt').textContent === 'Delete',
+      JSON.stringify([
+        d3.getElementById('fv-wrap-plus').getAttribute('title'),
+        d3.getElementById('fv-nowrap-plus').getAttribute('title'),
+        d3.getElementById('fv-folded-badge').textContent,
+        d3.getElementById('fv-code-1').textContent,
+        d3.getElementById('diff-lcnt').textContent
+      ]));
+    check('2.37.0 精细化硬熔断：原生 input[role=searchbox] 放行 placeholder/aria-label 而不碰 value，富文本 textbox/contenteditable 全切',
+      d3.getElementById('chat-search').getAttribute('placeholder') === '搜索消息…' &&
+      d3.getElementById('chat-search').getAttribute('aria-label') === '搜索此聊天中的消息' &&
+      d3.getElementById('chat-search').value === 'Open' &&
+      d3.getElementById('rich-tb').getAttribute('aria-label') === 'Open' &&
+      d3.getElementById('rich-tb').textContent === 'Cancel' &&
+      d3.getElementById('rich-ce').getAttribute('aria-label') === 'Settings' &&
+      d3.getElementById('rich-ce').textContent === 'Delete',
+      JSON.stringify([
+        d3.getElementById('chat-search').getAttribute('placeholder'),
+        d3.getElementById('chat-search').getAttribute('aria-label'),
+        d3.getElementById('rich-tb').getAttribute('aria-label')
+      ]));
+    // 动态场景验证：点击折叠按钮动态切换 title（setAttribute 拦截器自顶向下通路放行）与虚拟列表滚动追加新行
+    const foldBtn = d3.getElementById('fv-fold');
+    foldBtn.setAttribute('title', 'Unfold lines 19-29');
+    foldBtn.setAttribute('aria-label', 'Unfold code block');
+    const dynRow = d3.createElement('div');
+    dynRow.className = 'code-line';
+    dynRow.innerHTML = '<div data-testid="code-gutter" class="line-number font-mono">21</div><div class="line-content relative flex-grow"><button id="fv-dyn-plus" data-testid="gutter-comment-button" title="Add inline comment">+</button><div data-line-tokens=""><span id="fv-dyn-code">Open</span></div></div>';
+    d3.querySelector('.file-viewer-root').appendChild(dynRow);
+    await new Promise(r => setTimeout(r, 30));
+    check('2.37.0 精细化硬熔断（动态场景）：折叠按钮属性即时重译，虚拟滚动新增行蓝色 + 正常翻译且代码免翻',
+      foldBtn.getAttribute('title') === '展开第 19-29 行' &&
+      foldBtn.getAttribute('aria-label') === '展开代码块' &&
+      d3.getElementById('fv-dyn-plus').getAttribute('title') === '添加行内评论' &&
+      d3.getElementById('fv-dyn-code').textContent === 'Open',
+      JSON.stringify([
+        foldBtn.getAttribute('title'),
+        d3.getElementById('fv-dyn-plus').getAttribute('title'),
+        d3.getElementById('fv-dyn-code').textContent
+      ]));
+    check('2.37.0 新增动态句式全量验证（含组织登录不被 Sign in to 抢先吞掉）',
+      d3.getElementById('d237-goturn').textContent === '跳转到第 2 / 5 轮' &&
+      d3.getElementById('d237-goturn').getAttribute('aria-label') === '跳转到第 2 / 5 轮' &&
+      d3.getElementById('d237-dl').textContent === '下载进度，已完成 42%' &&
+      d3.getElementById('d237-sub').textContent === '显示另外 3 个子智能体' &&
+      d3.getElementById('d237-side').textContent === '在侧边栏中显示 (2/5)' &&
+      d3.getElementById('d237-move').textContent === '要将此会话移动到“Demo”吗？' &&
+      d3.getElementById('d237-rm').textContent === '要将此会话从其工作区中移除吗？' &&
+      d3.getElementById('d237-relaunch').textContent === '重新启动 Antigravity 以完成屏幕录制权限配置。' &&
+      d3.getElementById('d237-trans').textContent === '正在重试转录（第 2 次尝试）…' &&
+      d3.getElementById('d237-reset').textContent === '重置 4 项覆盖设置' &&
+      d3.getElementById('d237-push').textContent === '将 2 个提交推送到 main' &&
+      d3.getElementById('d237-conn').textContent === '为 Gmail 连接账号，以便智能体运行自动化任务。' &&
+      d3.getElementById('d237-noconn').textContent === '没有匹配“foo”的连接器' &&
+      d3.getElementById('d237-ontop').textContent === '在默认权限之外，Figma 还请求以下访问权限。' &&
+      d3.getElementById('d237-looser').textContent === 'DemoPack 中的这些插件代码审查可能较宽松。添加插件包前请先检查其内容。' &&
+      d3.getElementById('d237-delm').textContent === '这将从您的计算机中删除 MyApp（12 MB）。此操作无法撤销。' &&
+      d3.getElementById('d237-updc').textContent === '您有 2 个进行中的会话。更新将取消这些会话，您需要手动重新启动它们。' &&
+      d3.getElementById('d237-updi').textContent === '您有 1 个进行中的会话。更新将中断这些会话，更新完成后将自动恢复。' &&
+      d3.getElementById('d237-skip').textContent === '跳过 (S)，全部跳过 (A)' &&
+      d3.getElementById('d237-cancelq').textContent === '取消问卷并停止智能体 (Esc)' &&
+      d3.getElementById('d237-vsp').textContent === '语速，1.5x' &&
+      d3.getElementById('d237-stopsrv').textContent === '是否停止 devbox 上的 Antigravity 服务？' &&
+      d3.getElementById('d237-notconn').textContent === '未连接到 devbox' &&
+      d3.getElementById('d237-mic').textContent === '是否允许 devbox 使用您的麦克风？' &&
+      d3.getElementById('d237-orgsign').textContent === '是否为 devbox 登录您的组织账号？' &&
+      d3.getElementById('d237-finsign').textContent === '是否在 devbox 上完成此次登录？' &&
+      d3.getElementById('d237-wslgone').textContent === 'WSL 发行版 "Ubuntu" 已不再安装在系统中。' &&
+      d3.getElementById('d237-quiet').textContent === '3 个智能体正在后台静默运行。任何需要您输入的事项都会显示在这里。' &&
+      d3.getElementById('d237-invf').textContent === '此项目中有 2 个文件夹因位置无效而无法加载。' &&
+      d3.getElementById('d237-rep').textContent === '4 条回复' &&
+      d3.getElementById('d237-acc').textContent === '2 个账号' &&
+      d3.getElementById('d237-rows').textContent === '10 行' &&
+      d3.getElementById('d237-tasks').textContent === '2 个任务正在运行' &&
+      d3.getElementById('d237-tools').textContent === '5 个工具已启用' &&
+      d3.getElementById('d237-psteps').textContent === '(3 步)' &&
+      d3.getElementById('d237-plusall').textContent === '还有 +2 项（显示全部）' &&
+      d3.getElementById('d237-orgman').textContent === 'DemoBundle。由您的组织管理。禁用该插件包将关闭其包含的所有插件。' &&
+      d3.getElementById('d237-notfind').textContent === 'example.com 未找到请求的页面。' &&
+      d3.getElementById('d237-tok').textContent === 'Input：1,200 tokens' &&
+      d3.getElementById('d237-line').textContent === '第 10 行 → 第 25 行',
+      JSON.stringify([
+        d3.getElementById('d237-orgsign').textContent,
+        d3.getElementById('d237-tok').textContent,
+        d3.getElementById('d237-orgman').textContent,
+        d3.getElementById('d237-line').textContent
+      ]));
+    check('2.37.0 静态字典核心新功能词条验证（思考深度/幕僚长画布/听写语言/网络密钥）',
+      d3.getElementById('s237-effort').textContent === '思考深度' &&
+      d3.getElementById('s237-canvas').textContent === '画布 · 由您的幕僚长编写 · 仅展示' &&
+      d3.getElementById('s237-mark').textContent === '标记完成' &&
+      d3.getElementById('s237-aprun').textContent === '批准并运行' &&
+      d3.getElementById('s237-dict').textContent === '听写语言' &&
+      d3.getElementById('s237-nsecs').textContent === '网络密钥');
+    dom237.window.close();
   }
 }
 

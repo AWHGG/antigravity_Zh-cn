@@ -64,6 +64,8 @@
         '.cursor-edit',
         '[data-testid="browser-subagent-thinking"]',
         '[data-testid="side-question-followup-thinking"]',
+        // 2.37.0 实时会话思维链正文（外层 session-live-thinking 折叠按钮放行）
+        '[data-testid="session-live-thinking-body"]',
         // 2.36.0 AI 规划正文、进度正文、Feed 动态正文与步骤清单标题
         '[data-testid="planner-response-text"]',
         '[data-testid="progress-update-response-text"]',
@@ -107,15 +109,17 @@
         '.CodeMirror-lines', '.CodeMirror-line', '.CodeMirror-code',
         // Ace Editor 代码容器
         '.ace_content', '.ace_line', '[class*="ace_line"]', '.ace_layer', '.ace_text-layer',
-        // 语法高亮与 v44.9.1 代码块 / Diff 行内容（在 .line-number 与 .line-content 处精准切割，保留 Diff 行内评论按钮 UI）
+        // 语法高亮与代码块 / Diff 行内容：
+        // - .line-number 仅硬切非文件预览器行号槽，放行 [data-testid="code-gutter"] 内的折叠按钮与非换行态蓝色 + 评论按钮；
+        // - .line-content 改由 isHardBlockedSelf 按结构事实精细判定（含 [data-line-tokens] 时放行外框并在 [data-line-tokens] 处硬切，不含则整树硬切）
         '.hljs', '[class*="hljs-"]', '[class*="shiki"]',
-        '.code-block', '.line-number', '.line-content', '[data-line-tokens]',
+        '.code-block', '.line-number:not([data-testid="code-gutter"])', '[data-line-tokens]',
         // 终端字符屏与命令结果
         '.xterm-screen', '.xterm-rows', '.xterm-row', '.xterm-accessibility', '.xterm-accessibility-tree',
         '[class*="terminal-screen"]', '[class*="terminal-rows"]',
         '[class*="tool-call-result"]', '[class*="terminal-output"]',
-        // 用户富文本输入区（裸 <input>/<textarea> 由 LEAF_ATTR_ONLY_TAGS 在安全区放行属性，此处拦截则连属性全切）
-        '[contenteditable="true"]', '[role="textbox"]', '[role="searchbox"]',
+        // 用户富文本输入区（裸 <input>/<textarea> 含 role="searchbox"/"textbox" 时由 LEAF_ATTR_ONLY_TAGS 仅翻译 placeholder/aria-label，不碰输入值）
+        '[contenteditable="true"]', '[role="textbox"]:not(input):not(textarea)', '[role="searchbox"]:not(input):not(textarea)',
         // 公式与官方免翻标记
         '.katex', '.katex-html', '[translate="no"]', '.notranslate',
         // v44.9.1 / 2.33.0 / 2.36.0 用户消息气泡、队友消息、正文、随访提问、多选题、批注、LSP 悬停/引用、语音转录、文档数据与内置浏览器隔离（外层操作栏放行）
@@ -194,7 +198,21 @@
         '[data-testid^="github-repo-option-"]',
         '[data-testid^="gcp-project-combobox-option-"]',
         '[data-testid^="project-selector-machine-trigger-"]',
-        '[data-testid="ssh-config-file-name"][tabindex]'
+        '[data-testid="ssh-config-file-name"][tabindex]',
+        // 2.37.0 引用消息块、回应者行、插件作者/自定义视图标题、Sidecar 项目链接、GitHub 深链、实体芯片、密钥技术标签、语音气泡与导航分组标题
+        '[data-testid="session-message-quote-block"]',
+        '[data-testid="session-reaction-reactor-row"]',
+        '[data-testid="plugin-detail-footer-author"]',
+        '[data-testid="plugin-view-title-bar-title"]',
+        '[data-testid="mobile-plugin-view-title"]',
+        '[data-testid="custom-view-pane-title"]',
+        '[data-testid="sidecar-project-link"]',
+        '[data-testid="github-hover-deep-link-target"]',
+        '[data-testid="entity-pill"]',
+        '[data-testid="credential-auth-pill"]',
+        '[data-testid="voice-user-message"]',
+        '[data-testid="voice-agent-message"]',
+        '[data-titled="true"]'
     ].join(', ');
 
     // 宿主可选追加单层硬熔断选择器（客户端默认为空数组；IDE 宿主注入 VS Code 代码/文件树/终端/日志专属禁区）
@@ -231,7 +249,13 @@
         '[data-testid="browser-site-data-site"]',
         '[data-testid^="sidebar-agent-row-"]',
         '[data-testid^="sidecar-row-"]',
-        '[data-testid="bottom-terminal-panel-active-shell"]'
+        '[data-testid="bottom-terminal-panel-active-shell"]',
+        // 2.37.0 新增复合列表/卡片容器：下推隔离截断产物名/文档名/触发器名/终端名，保留外层状态与按钮
+        '[data-testid="feed-card-plan"]',
+        '[data-testid="feed-card-gdoc"]',
+        '[data-testid="cloud-trigger-row"]',
+        '[data-testid^="bottom-terminal-panel-row-"]',
+        '[data-testid^="overview-terminal-"]'
     ].join(', ');
     const HOVER_CARD_ROOT_SELECTOR = '[data-hover-card-popup]';
     const USER_TURN_ROOT_SELECTOR = '[data-message-author="user"], [data-turn-role="user"], [class*="user-input-step"], [data-testid*="user-input-step"], [data-queued-msg-id]';
@@ -250,6 +274,17 @@
     const CONTROL_SELECTOR = 'button, [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="option"]';
     const CONV_ROW_CUTOFF_SELECTOR = '[class*="truncate"], [data-testid="inline-edit-input"]';
 
+    // 精细探测 .line-content 是否具备 [data-line-tokens] 隔离层（仅看第 1~2 层直接子节点，O(1) 常数步且零回溯）：
+    // 文件预览器常规分支直接子元素即为 div[data-line-tokens]，RTL+折叠分支为 div[dir="rtl"] > span[data-line-tokens]
+    function hasDirectLineTokens(el) {
+        for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
+            if (c.hasAttribute('data-line-tokens')) return true;
+            const firstGrand = c.firstElementChild;
+            if (firstGrand && firstGrand.hasAttribute('data-line-tokens')) return true;
+        }
+        return false;
+    }
+
     // 当前节点自身熔断检查：仅检查当前节点自身及其外层下传的 scope，零祖先查询
     function isHardBlockedSelf(el, scope) {
         if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
@@ -259,6 +294,11 @@
         const hasAttrs = !!(el.attributes && el.attributes.length > 0);
         // HARD_CUTOFF_SELECTOR 全部为属性/类名选择器，无任何裸标签选择器；无属性节点可直接跳过匹配
         if (hasAttrs && el.matches(HARD_CUTOFF_SELECTOR)) return true;
+        // 精细化 .line-content 硬熔断：Diff 视图（group/line）及一切无 [data-line-tokens] 隔离层的裸代码行直接整树硬切；
+        // 文件预览器 .line-content 内部代码正文均包裹于 [data-line-tokens] 内，放行外框以翻译蓝色 + 评论按钮与折叠徽章
+        if (hasAttrs && el.classList && el.classList.contains('line-content')) {
+            if (el.classList.contains('group/line') || !hasDirectLineTokens(el)) return true;
+        }
         if (scope !== 0) {
             if (scope & SCOPE_CONV_ROW) {
                 if (tag === 'A') return true;
@@ -936,11 +976,12 @@
     };
 
     const startEngine = () => {
-        // 观察/扫描根节点用 documentElement：自外向内完整覆盖 <head> 内 <title> 及 <body> 全界面
+        // 观察/扫描根节点用 documentElement：自外向内完整覆盖 <head> 内 <title> 及 <body> 全界面；
+        // 先同步完成首屏全量扫描再挂载 MutationObserver，彻底避免首屏翻译产生数百条自激变更塞爆待处理队列触发二次重扫
         const target = document.documentElement || document.body;
         if (target) {
-            try { observer.observe(target, obsOpts); } catch (e) {}
             try { walkTopDown(target, 0, null); } catch (e) {}
+            try { observer.observe(target, obsOpts); } catch (e) {}
         }
         try {
             if (document.title) {

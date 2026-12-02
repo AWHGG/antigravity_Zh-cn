@@ -806,5 +806,22 @@
   "Dynatrace API token": "Dynatrace API 令牌",
   "Your Dynatrace environment URL": "您的 Dynatrace 环境 URL",
   "Organization prepaid wallet is empty": "组织预付余额已用尽",
-  "Copy gh auth login command": "复制 gh auth login 命令"
+  "Copy gh auth login command": "复制 gh auth login 命令",
+  "Start Plugin": "启动插件",
+  "Managed by plugin": "由插件管理",
+  "Suggested plugin:": "推荐插件：",
+  "This plugin is currently stopped. Events and stdout streams will appear here once started.": "此插件当前已停止。启动后，事件和标准输出流将显示在此处。",
+  "This plugin was force disabled.": "此插件已被强制禁用。",
+  "Events and stdout streams will appear here as they occur.": "事件和标准输出流将在发生时实时显示在此处。",
+  "Services this plugin connects to on your behalf.": "此插件代表您连接的服务。",
+  "Nothing is always allowed. You'll be asked before this plugin makes changes.": "未设置始终允许项。此插件执行更改前都会向您询问。",
+  "If you add multiple accounts, MCP servers use the one marked Default.": "如果您添加了多个账号，MCP 服务器将使用标记为“默认”的账号。",
+  "Plugins are packaged collections of skills and MCPs to help the Agent": "插件是技能与 MCP 的打包集合，用于协助智能体",
+  "This sidecar failed to start.": "此 Sidecar 启动失败。",
+  "Could not load the app view:": "无法加载应用视图：",
+  "Failed to download Firebase skill.": "下载 Firebase 技能失败。",
+  "Sidecar": "Sidecar",
+  "forced on": "强制开启",
+  "forced off": "强制关闭",
+  "A snapshot was saved before running. To restore your previous output:": "运行前已保存快照。要恢复之前的输出："
 }
